@@ -17,7 +17,8 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 5. **Google Sign-In** belum diuji ujung-ke-ujung (butuh kredensial OAuth).
 6. **Import PDF** membutuhkan `pdftotext` (ada di image Docker, tidak di mesin dev);
    **import SQLite** belum diuji dengan berkas nyata.
-7. Evaluasi kualitas relevansi (Precision@K, Recall@K, MRR, NDCG) belum dilakukan.
+7. Evaluasi relevansi otomatis (known-item) sudah dilakukan untuk koleksi Syamilah
+   (lihat BENCHMARK_RESULTS.md). Evaluasi topikal dengan penilai manusia (NDCG) belum.
 8. Uji Playwright untuk alur import UI & fitur pembaca (highlight/catatan dari seleksi)
    baru diuji manual/sebagian.
 
@@ -34,8 +35,9 @@ Dilaporkan secara transparan sesuai prinsip proyek.
   memindai kamus term (lambat), sehingga dibatasi 2 query berat bersamaan.
 - Kamus kata terbalik dibangun ulang (±85 detik, memori ±1 GB) setiap kali isi indeks
   berubah.
-- Jumlah jilid per kitab dihitung saat halaman kitab dibuka (lalu di-cache); statistik
-  "Jilid" di beranda tidak ditampilkan.
+- Jumlah jilid per kitab dihitung sekali di latar (membaca seluruh tabel `pages`,
+  ±20 menit) lalu disimpan di `DATA_DIR/shamela/volume_counts.json`. Sebelum selesai,
+  statistik "Jilid" tidak ditampilkan.
 - Penanda tautan Syamilah `¬` disembunyikan di tampilan. Teks asli dan offset seleksi
   tidak berubah.
 - 14.590 kitab merujuk pengarang yang tidak ada di tabel `authors`; ditampilkan tanpa
@@ -52,6 +54,10 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 - Konfigurasi Docker untuk koleksi Syamilah (`deploy/docker-compose.shamela.yml`) sudah
   divalidasi sintaksnya, tetapi belum dijalankan (Docker tidak tersedia di mesin
   pengembangan).
+
+- Pemanasan indeks saat start membaca ±0,66 GB (kamus term, fast field, fieldnorm) dan
+  menjalankan 6 query umum. Efeknya pada query pertama setelah komputer dinyalakan
+  ulang (cache disk benar-benar kosong) belum diukur.
 
 ## Keterbatasan desain saat ini
 

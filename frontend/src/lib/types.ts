@@ -56,6 +56,8 @@ export interface SearchResponse {
   hits: SearchHit[];
   facets: Record<string, FacetItem[]> | null;
   did_you_mean: { query: string; changes: [string, string][] } | null;
+  /** Kitab yang judulnya cocok dengan query (koleksi Syamilah, halaman 1). */
+  title_matches?: { id: number; slug: string; title: string; author: string | null; pages: number | null }[];
   fuzzy: boolean;
   index_docs: number;
   took: { engine_ms: number; highlight_ms: number; enrich_ms: number; total_ms: number; cache: boolean };

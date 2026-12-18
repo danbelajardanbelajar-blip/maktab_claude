@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.3 — 2026-12-18
+
+### Diperbaiki (diukur dengan `scripts/eval_relevance.py`)
+- Penyatuan huruf/klitik kini berperingkat BM25: pola berhingga diperluas menjadi term
+  nyata. Recall@10 set varian ejaan 0,433 → 0,553.
+- Bonus urutan persis (frasa slop 0). Hasil teratas yang memuat urutan kata persis
+  0,753 → 0,893.
+
+### Ditambahkan
+- Kotak "Judul kitab yang cocok" di atas hasil pencarian. Recall@10 pencarian judul
+  0,707 → 0,920.
+- Pemanasan indeks setelah start: ±0,66 GB berkas kamus/fast field dibaca dalam ±5
+  detik, plus 6 query umum.
+- Jumlah jilid per kitab dihitung dan di-cache di latar; statistik "Jilid" di beranda
+  dan jumlah jilid di kartu kitab.
+- "Pengarang tidak diketahui" untuk kitab tanpa pengarang (halaman kitab, pembaca,
+  hasil pencarian).
+- `scripts/eval_relevance.py` (evaluasi known-item, seed tetap).
+
 ## 0.2.2 — 2026-12-18
 
 ### Ditambahkan

@@ -323,3 +323,21 @@ fn access_filter_kept_when_index_has_restricted_docs() {
     none.access = vec![];
     assert_eq!(p.search(&none).unwrap().total_segments, 0, "tanpa hak akses tetap kosong");
 }
+
+/// Penyatuan huruf tetap memakai peringkat BM25 (term nyata), bukan skor konstan:
+/// halaman yang lebih sering memuat kata harus di atas.
+#[test]
+fn letter_folding_keeps_bm25_ranking() {
+    let e = SearchEngine::in_memory().unwrap();
+    e.add(&[
+        doc(1, 1, 1, 1, "باب في الاسلام وفيه كلام طويل عن أمور أخرى كثيرة جدا ومتنوعة في الفقه والحديث"),
+        doc(2, 2, 2, 1, "الإسلام دين، والإسلام عقيدة، والاسلام شريعة"),
+    ])
+    .unwrap();
+    e.commit().unwrap();
+    let o = SearchOptions { folds: LetterFolds { alif: true, ..Default::default() }, ..d() };
+    let hits = e.search(&req("الإسلام", o)).unwrap().hits;
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].seg_id, 2, "dokumen dengan kemunculan terbanyak harus pertama");
+    assert!(hits[0].score > hits[1].score);
+}

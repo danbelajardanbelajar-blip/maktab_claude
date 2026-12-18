@@ -12,12 +12,14 @@ async function search(page: Page, q: string) {
   await expect(page.getByText(/segmen cocok/)).toBeVisible();
 }
 
-test("beranda menampilkan statistik koleksi Syamilah tanpa angka jilid", async ({ page }) => {
+test("beranda menampilkan statistik koleksi Syamilah", async ({ page }) => {
   await page.goto("/");
   const stats = page.getByRole("region", { name: "Statistik koleksi" });
   await expect(stats).toContainText("30.725");
   await expect(stats).toContainText("Halaman");
-  await expect(stats).not.toContainText("Jilid");
+  // "Jilid" muncul setelah hitungan jilid di latar selesai; tidak boleh berupa angka kosong/0.
+  const text = await stats.innerText();
+  expect(text).not.toMatch(/(^|\n)(–|0)\s*\n\s*Jilid/);
 });
 
 test("frasa langka ditemukan, disorot, dan dibuka di pembaca", async ({ page }) => {
@@ -31,6 +33,15 @@ test("frasa langka ditemukan, disorot, dan dibuka di pembaca", async ({ page }) 
   await expect(text.locator("mark.hl").first()).toBeVisible();
   // Penanda tautan Syamilah tidak tampak, tetapi teks asli tidak diubah.
   expect(await text.innerText()).not.toContain("\u00ac");
+});
+
+test("judul kitab yang cocok tampil di atas hasil isi", async ({ page }) => {
+  await search(page, "صحيح البخاري");
+  const box = page.getByRole("region", { name: "Judul kitab yang cocok" });
+  await expect(box).toBeVisible();
+  await expect(box.getByRole("link").first()).toContainText("البخاري");
+  await box.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/books\/\d+$/);
 });
 
 test("pencarian lanjutan hanya menawarkan mode yang didukung indeks", async ({ page }) => {

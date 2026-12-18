@@ -30,7 +30,7 @@ pub fn book_card(src: &Shamela, b: &Book) -> Value {
         "authors": author_json(src, b.author).map(|a| vec![a]).unwrap_or_default(),
         "language": "Arab",
         "page_count": src.page_count(b.id),
-        "volume_count": Value::Null,
+        "volume_count": src.volume_count(b.id),
         "status": "published",
         "verification": "unverified",
         "created_at": src.catalog.source_time,
@@ -83,7 +83,7 @@ pub async fn home(state: &AppState, src: &Arc<Shamela>, user: Option<&User>) -> 
                 "books": cat.books.len(),
                 "editions": cat.books.len(),
                 "authors": cat.authors.values().filter(|a| !a.books.is_empty()).count(),
-                "volumes": Value::Null,
+                "volumes": src.total_volumes(),
                 "pages": src.total_pages(),
                 "categories": cat.categories.len(),
             },
@@ -94,7 +94,7 @@ pub async fn home(state: &AppState, src: &Arc<Shamela>, user: Option<&User>) -> 
             "source": {"name": "Maktabah Syamilah", "read_only": true},
         });
         // Jangan cache statistik yang belum lengkap (jumlah halaman masih dihitung).
-        if src.total_pages().is_some() {
+        if src.total_pages().is_some() && src.total_volumes().is_some() {
             state.caches.meta.insert(key, Arc::new(v.clone())).await;
         }
         v
@@ -520,6 +520,27 @@ pub fn suggest_catalog(src: &Shamela, label: &str) -> (Vec<Value>, Vec<Value>) {
             .collect(),
         authors.into_iter().take(5).map(|a| json!({"slug": a.id.to_string(), "name": a.name, "death_h": a.death_h})).collect(),
     )
+}
+
+/// Kitab yang judulnya cocok dengan query kata biasa (tanpa operator), untuk
+/// ditampilkan di atas hasil isi. Urutan: judul diawali query, lalu judul terpendek.
+pub fn title_matches(src: &Shamela, q: &str, limit: usize) -> Vec<Value> {
+    let plain = !q.contains(['"', '*', '~', '(', ')']) && !q.split_whitespace().any(|w| matches!(w, "AND" | "OR" | "NOT") || w.starts_with("NEAR") || w.starts_with("ONEAR") || w.starts_with('-'));
+    if !plain {
+        return vec![];
+    }
+    let label = maktab_text::normalize::normalize_label(q);
+    if label.chars().count() < 3 {
+        return vec![];
+    }
+    let cat = &src.catalog;
+    let mut books: Vec<&Book> = cat.books.iter().filter(|b| b.label.contains(label.as_str())).collect();
+    books.sort_by_key(|b| (!b.label.starts_with(label.as_str()), b.label.len()));
+    books
+        .into_iter()
+        .take(limit)
+        .map(|b| json!({"id": b.id, "slug": b.id.to_string(), "title": b.title, "author": cat.author(b.author).map(|a| a.name.clone()), "pages": src.page_count(b.id)}))
+        .collect()
 }
 
 /// Label faset dari katalog di memori.

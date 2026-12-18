@@ -118,7 +118,7 @@ export function ResultCard({ h, q, sp, view, index }: { h: SearchHit; q: string;
           {h.book.title}
         </Link>
         <span dir="auto" className="text-sm text-muted">
-          {h.authors.map((a) => a.name + (a.death_h ? ` (w. ${a.death_h} H)` : "")).join(", ")}
+          {h.authors.map((a) => a.name + (a.death_h ? ` (w. ${a.death_h} H)` : "")).join(", ") || "Pengarang tidak diketahui"}
         </span>
       </header>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">

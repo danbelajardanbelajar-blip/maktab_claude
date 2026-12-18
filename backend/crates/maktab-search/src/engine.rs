@@ -21,7 +21,7 @@ use tantivy::{DocAddress, Index, IndexReader, IndexWriter, Order, ReloadPolicy, 
 pub const MAX_OFFSET: usize = 1000;
 pub const MAX_LIMIT: usize = 100;
 /// Lihat [`SearchEngine::proximity_affordable`].
-pub const PROXIMITY_MAX_DF: u64 = 50_000;
+pub const PROXIMITY_MAX_DF: u64 = 200_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -217,6 +217,32 @@ impl SearchEngine {
         let n = rev.len();
         *self.rev.write().expect("rev lock") = Some(std::sync::Arc::new(rev));
         Ok(n)
+    }
+
+    /// Pemanasan: baca berkas kamus term, fast field, dan fieldnorm ke page
+    /// cache OS (bagian indeks yang disentuh setiap query, ±0,7 GB pada koleksi
+    /// Syamilah) agar query pertama setelah start tidak menunggu disk.
+    /// Mengembalikan jumlah byte yang dibaca.
+    pub fn warm_files(&self) -> Result<u64> {
+        use std::io::Read;
+        let mut total = 0u64;
+        let mut buf = vec![0u8; 8 << 20];
+        for e in std::fs::read_dir(&self.path)?.flatten() {
+            let p = e.path();
+            let hot = matches!(p.extension().and_then(|x| x.to_str()), Some("term" | "fast" | "fieldnorm"));
+            if !hot {
+                continue;
+            }
+            let mut f = std::fs::File::open(&p)?;
+            loop {
+                let n = f.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                total += n as u64;
+            }
+        }
+        Ok(total)
     }
 
     pub fn has_rev_terms(&self) -> bool {
@@ -436,7 +462,8 @@ impl SearchEngine {
         let rev_guard = self.rev.read().expect("rev lock").clone();
         let key = segments_key(&self.reader.searcher());
         let rev = rev_guard.as_deref().filter(|r| r.opstamp == key);
-        let b = Builder { fields: &self.fields, opts: &req.options, rev };
+        let searcher = self.reader.searcher();
+        let b = Builder { fields: &self.fields, opts: &req.options, rev, searcher: Some(&searcher) };
         b.check_supported()?;
         let mut must: Vec<(Occur, Box<dyn Query>)> = vec![(Occur::Must, b.node(&req.query)?)];
         for w in &req.within {

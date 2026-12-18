@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, Info, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { AlertTriangle, BookOpen, ChevronLeft, ChevronRight, Info, SearchX, SlidersHorizontal, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -156,6 +156,23 @@ async function SearchView({ searchParams }: { searchParams: Promise<SP> }) {
                 <SaveSearch q={q} sp={sp} />
               </div>
             </div>
+            {data.title_matches?.length ? (
+              <section aria-label="Judul kitab yang cocok" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3">
+                <h2 className="mb-2 flex items-center gap-2 text-sm font-medium text-muted">
+                  <BookOpen className="h-4 w-4" aria-hidden /> Judul kitab yang cocok
+                </h2>
+                <ul className="flex flex-wrap gap-2">
+                  {data.title_matches.map((b) => (
+                    <li key={b.id}>
+                      <Link href={`/books/${encodeURIComponent(b.slug)}`} className="block rounded-md border border-border px-3 py-1.5 hover:border-brand">
+                        <span dir="auto" className={`font-medium text-brand ${isArabic(b.title) ? "ar-tight text-base" : "text-sm"}`}>{b.title}</span>
+                        {b.author ? <span dir="auto" className="ms-2 text-xs text-muted">{b.author}</span> : null}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             {data.did_you_mean ? (
               <div className="mb-4 flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-4 py-3 text-sm text-text">
                 <Info className="h-4 w-4 text-accent" />
@@ -268,7 +285,7 @@ function Results({ hits, q, sp, view }: { hits: SearchHit[]; q: string; sp: SP; 
     const groups = new Map<string, { title: string; hits: SearchHit[] }>();
     for (const h of hits) {
       const key = view === "book" ? `b${h.book.id}` : `a${h.authors[0]?.id ?? 0}`;
-      const title = view === "book" ? h.book.title : h.authors[0]?.name ?? "Tanpa pengarang";
+      const title = view === "book" ? h.book.title : h.authors[0]?.name ?? "Pengarang tidak diketahui";
       if (!groups.has(key)) groups.set(key, { title, hits: [] });
       groups.get(key)!.hits.push(h);
     }

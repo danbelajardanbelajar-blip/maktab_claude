@@ -293,7 +293,10 @@ async fn serve(state: AppState) -> anyhow::Result<()> {
     if state.shamela.is_some() && shamela::index::read_progress(&state.engine()).done {
         // Kamus kata terbalik untuk akhiran cepat (dimuat dari disk atau dibangun sekali).
         let st = state.clone();
-        tokio::spawn(async move { shamela::index::refresh_rev_terms(&st).await });
+        tokio::spawn(async move {
+            shamela::index::refresh_rev_terms(&st).await;
+            shamela::index::warm_up(&st).await;
+        });
     }
     let addr = state.cfg.bind_addr;
     let app = routes::router(state.clone());

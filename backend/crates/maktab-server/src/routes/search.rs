@@ -433,6 +433,10 @@ pub async fn search(
         "hits": hits,
         "facets": facets,
         "did_you_mean": suggestion,
+        "title_matches": match (&state.shamela, page) {
+            (Some(src), 1) => json!(crate::shamela::api::title_matches(src, &p.q, 5)),
+            _ => json!([]),
+        },
         "fuzzy": options.fuzzy,
         "index_docs": engine.num_docs(),
         "took": {

@@ -345,7 +345,36 @@ pub struct Shamela {
     pub catalog: Catalog,
     /// Jumlah halaman per kitab (diisi di latar; kosong sampai selesai).
     pub page_counts: RwLock<HashMap<i64, u32>>,
+    /// Jumlah jilid (nilai `part` berbeda) per kitab; diisi di latar.
+    pub volume_counts: RwLock<HashMap<i64, u32>>,
     pub index_dir: PathBuf,
+}
+
+fn count_query(c: &Connection, sql: &str) -> rusqlite::Result<HashMap<i64, u32>> {
+    let mut st = c.prepare(sql)?;
+    let rows = st.query_map([], |r| Ok((int_of(r.get(0)?).unwrap_or(0), r.get::<_, i64>(1)? as u32)))?;
+    rows.collect()
+}
+
+/// Muat hitungan dari cache bila kuncinya cocok; bila tidak, hitung lalu simpan.
+fn cached_counts(
+    cache: &Path,
+    key: &str,
+    compute: impl FnOnce() -> anyhow::Result<HashMap<i64, u32>>,
+) -> anyhow::Result<HashMap<i64, u32>> {
+    if let Some(m) = std::fs::read_to_string(cache)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .filter(|v| v["key"] == key)
+        .and_then(|v| serde_json::from_value::<HashMap<i64, u32>>(v["counts"].clone()).ok())
+    {
+        return Ok(m);
+    }
+    let t = std::time::Instant::now();
+    let m = compute()?;
+    std::fs::write(cache, serde_json::json!({"key": key, "counts": m}).to_string())?;
+    tracing::info!(file = %cache.display(), books = m.len(), ms = t.elapsed().as_millis() as u64, "hitungan per kitab disimpan");
+    Ok(m)
 }
 
 impl Shamela {
@@ -369,41 +398,47 @@ impl Shamela {
             pool,
             catalog,
             page_counts: RwLock::new(HashMap::new()),
+            volume_counts: RwLock::new(HashMap::new()),
             index_dir: dir.join("index"),
         });
         let key = format!("{}:{}", meta.len(), mtime.timestamp());
-        let cache = dir.join("page_counts.json");
-        if let Some(m) = std::fs::read_to_string(&cache)
-            .ok()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-            .filter(|v| v["key"] == key.as_str())
-            .and_then(|v| serde_json::from_value::<HashMap<i64, u32>>(v["counts"].clone()).ok())
-        {
-            *s.page_counts.write().expect("lock") = m;
-        } else {
-            let s2 = s.clone();
-            std::thread::spawn(move || {
-                let t = std::time::Instant::now();
-                let res = s2.pool.with(|c| {
-                    let mut st = c.prepare("SELECT book_id, count(*) FROM pages GROUP BY book_id")?;
-                    let rows = st.query_map([], |r| Ok((int_of(r.get(0)?).unwrap_or(0), r.get::<_, i64>(1)? as u32)))?;
-                    rows.collect::<rusqlite::Result<HashMap<i64, u32>>>()
-                });
-                match res {
-                    Ok(m) => {
-                        let _ = std::fs::write(&cache, serde_json::json!({"key": key, "counts": m}).to_string());
-                        tracing::info!(books = m.len(), ms = t.elapsed().as_millis() as u64, "jumlah halaman per kitab dihitung");
-                        *s2.page_counts.write().expect("lock") = m;
-                    }
-                    Err(e) => tracing::error!(error = %e, "gagal menghitung halaman per kitab"),
-                }
+        // Jumlah halaman (cepat, lewat indeks primary key) lalu jumlah jilid
+        // (membaca seluruh tabel pages, ±20 menit sekali; koneksi tersendiri
+        // agar tidak menahan pool). Keduanya disimpan ke cache berkunci ukuran
+        // + waktu modifikasi berkas sumber.
+        let s2 = s.clone();
+        let (path2, cache_pages, cache_vols) = (path.to_owned(), dir.join("page_counts.json"), dir.join("volume_counts.json"));
+        std::thread::spawn(move || {
+            let pages = cached_counts(&cache_pages, &key, || {
+                s2.pool.with(|c| count_query(c, "SELECT book_id, count(*) FROM pages GROUP BY book_id"))
             });
-        }
+            match pages {
+                Ok(m) => *s2.page_counts.write().expect("lock") = m,
+                Err(e) => tracing::error!(error = %e, "gagal menghitung halaman per kitab"),
+            }
+            let vols = cached_counts(&cache_vols, &key, || {
+                let own = Pool::open(&path2, 1, immutable)?;
+                own.with(|c| count_query(c, "SELECT book_id, count(DISTINCT part) FROM pages GROUP BY book_id"))
+            });
+            match vols {
+                Ok(m) => *s2.volume_counts.write().expect("lock") = m,
+                Err(e) => tracing::error!(error = %e, "gagal menghitung jilid per kitab"),
+            }
+        });
         Ok(s)
     }
 
     pub fn page_count(&self, book: i64) -> Option<u32> {
         self.page_counts.read().ok()?.get(&book).copied()
+    }
+
+    pub fn volume_count(&self, book: i64) -> Option<u32> {
+        self.volume_counts.read().ok()?.get(&book).copied()
+    }
+
+    pub fn total_volumes(&self) -> Option<u64> {
+        let m = self.volume_counts.read().ok()?;
+        (!m.is_empty()).then(|| m.values().map(|v| *v as u64).sum())
     }
 
     pub fn total_pages(&self) -> Option<u64> {

@@ -196,3 +196,53 @@ permintaan yang ditolak.
   modifikasi `maktabah.db` tidak berubah.
 - Playwright `E2E_SOURCE=shamela`: 8/8 lolos (axe WCAG 2.2 AA dan luapan pada 320 px).
 - Tes Rust lolos, termasuk tes baru untuk kamus terbalik.
+
+## Evaluasi relevansi (known-item search), 18 Desember 2026
+
+Skrip: `python scripts/eval_relevance.py http://127.0.0.1:8180 D:/db/maktabah.db 150`.
+Seed tetap 20261218; 525 query per putaran; sampel halaman dan kitab acak dari
+`maktabah.db`.
+
+**Metode.** Query dibentuk dari dokumen yang diketahui; dokumen itu harus muncul di
+posisi atas. Metode ini mengukur kemampuan menemukan teks yang diingat sebagian. Ia
+**bukan** penilaian relevansi topikal, yang tetap memerlukan set query yang dinilai
+manusia.
+
+Teks Syamilah banyak berulang antar-kitab (hadis, kutipan), sehingga halaman asal
+sering bukan satu-satunya jawaban benar. Karena itu diukur juga apakah hasil teratas
+memuat keempat kata persis berurutan.
+
+| Set uji | n | Recall@1 | Recall@10 | MRR@10 |
+|---|---:|---:|---:|---:|
+| A. 4 kata berurutan → halaman asal | 150 | 0.393 → **0.460** | 0.653 → **0.733** | 0.477 → **0.547** |
+| B. 2 kata berurutan → halaman asal | 150 | 0.093 → **0.133** | 0.240 → **0.333** | 0.130 → **0.193** |
+| C. 4 kata, ejaan alif/ta divariasikan (penyatuan huruf aktif) | 150 | 0.213 → **0.313** | 0.433 → **0.553** | 0.282 → **0.386** |
+| D. Judul kitab → kitab itu (hasil isi saja) | 75 | 0.627 → **0.600** | 0.707 → **0.693** | 0.657 → **0.637** |
+| D'. Judul kitab → kitab itu (hasil isi + kotak judul) | 75 | 0.627 → **0.867** | 0.707 → **0.920** | 0.657 → **0.886** |
+
+Hasil teratas memuat keempat kata persis berurutan: 0.753 → **0.893**.
+
+Perbaikan yang diukur (sebelum → sesudah):
+1. **Penyatuan huruf/klitik kini berperingkat BM25.** Sebelumnya pola regex berskor
+   konstan, sehingga semua hasil dianggap sama relevan (set C). Kini pola berhingga
+   diperluas menjadi term nyata (maksimal 256) yang digabung sebagai `TermQuery`.
+2. **Bonus urutan persis** (frasa slop 0, bobot 2,0) di samping kedekatan (slop 4, 1,5).
+   Ambang "kata paling jarang" dinaikkan dari 50 ribu ke 200 ribu dokumen.
+3. **Kotak "Judul kitab yang cocok"** di atas hasil (katalog di memori). Bobot judul
+   pada hasil isi tidak dinaikkan, agar peringkat teks tidak terganggu.
+
+Median waktu mesin pada set evaluasi: 38 → 66 ms
+(tambahan klausa peringkat).
+
+Ulang ukur setelah perubahan, 10 kali per query, p50 mesin:
+- الصلاة: ±129–190 ms.
+- قال رسول الله: ±550–690 ms. Ketiga kata terlalu umum sehingga bonus kedekatan tidak
+  diterapkan; selisih dari 506 ms sebelumnya adalah variasi beban mesin.
+- بيع العينة: 12 ms.
+- NEAR: 21 ms.
+
+**Batas evaluasi.**
+- Set B (2 kata) inheren ambigu.
+- Kegagalan set A sebagian besar adalah teks duplikat: halaman lain memuat urutan yang
+  sama.
+- Evaluasi topikal dengan penilai manusia belum dilakukan.

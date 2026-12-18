@@ -110,6 +110,7 @@ async function BookContent({ params }: { params: Promise<{ slug: string }> }) {
             <p dir="auto" className="mt-1 text-muted">{[b.popular_name, b.transliteration, ...b.alt_titles].filter(Boolean).join(" · ")}</p>
           ) : null}
           <p className="mt-3 text-lg">
+            {!b.authors.length ? <span className="text-muted">Pengarang tidak diketahui</span> : null}
             {b.authors.map((a, i) => (
               <span key={a.id}>
                 {i > 0 ? ", " : ""}

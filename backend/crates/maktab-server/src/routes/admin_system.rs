@@ -38,7 +38,7 @@ pub async fn dashboard(State(state): State<AppState>, AuthUser(u): AuthUser) -> 
         counts["books_published"] = json!(c.books.len());
         counts["editions"] = json!(c.books.len());
         counts["authors"] = json!(c.authors.values().filter(|a| !a.books.is_empty()).count());
-        counts["volumes"] = Value::Null;
+        counts["volumes"] = json!(src.total_volumes());
         counts["pages"] = json!(src.total_pages());
         counts["categories"] = json!(c.categories.len());
         counts["outbox_pending"] = json!(0);

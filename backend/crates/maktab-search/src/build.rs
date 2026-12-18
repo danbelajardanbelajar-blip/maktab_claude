@@ -82,7 +82,13 @@ pub struct Builder<'a> {
     pub opts: &'a SearchOptions,
     /// Kamus kata terbalik (indeks ramping) untuk akhiran cepat.
     pub rev: Option<&'a crate::revterms::RevTerms>,
+    /// Bila ada: pola berhingga (penyatuan huruf, klitik) diperluas menjadi
+    /// term nyata yang diberi skor BM25, bukan regex berskor konstan.
+    pub searcher: Option<&'a tantivy::Searcher>,
 }
+
+/// Batas term hasil perluasan pola berhingga sebelum kembali ke regex.
+const MAX_SCORED_EXPANSIONS: usize = 256;
 
 /// Batas ekspansi akhiran lewat kamus terbalik.
 pub const MAX_SUFFIX_EXPANSIONS: usize = 50_000;
@@ -202,9 +208,43 @@ impl Builder<'_> {
         Ok(match p {
             Pat::Lit(s) => Box::new(TermQuery::new(self.term(field, s), IndexRecordOption::WithFreqs)),
             Pat::Regex(r) => {
+                if let Some(q) = self.scored_expansion(field, r) {
+                    return Ok(q);
+                }
                 Box::new(RegexQuery::from_pattern(r, field).map_err(|e| BuildError::Pattern(e.to_string()))?)
             }
         })
+    }
+
+    /// Pola tanpa `.*` (hanya kelas huruf/klitik) menghasilkan sedikit term:
+    /// kumpulkan term nyata dari kamus setiap segmen lalu gabungkan sebagai
+    /// `TermQuery` sehingga peringkat memakai BM25 seperti kata biasa.
+    fn scored_expansion(&self, field: Field, pattern: &str) -> Option<Box<dyn Query>> {
+        let searcher = self.searcher?;
+        if pattern.contains(".*") {
+            return None;
+        }
+        let re = tantivy_fst::Regex::new(pattern).ok()?;
+        let mut terms: std::collections::BTreeSet<Vec<u8>> = std::collections::BTreeSet::new();
+        for seg in searcher.segment_readers() {
+            let inv = seg.inverted_index(field).ok()?;
+            let mut stream = inv.terms().search(&re).into_stream().ok()?;
+            while stream.advance() {
+                terms.insert(stream.key().to_vec());
+                if terms.len() > MAX_SCORED_EXPANSIONS {
+                    return None;
+                }
+            }
+        }
+        let subs: Vec<(Occur, Box<dyn Query>)> = terms
+            .into_iter()
+            .filter_map(|t| String::from_utf8(t).ok())
+            .map(|t| {
+                let q: Box<dyn Query> = Box::new(TermQuery::new(Term::from_field_text(field, &t), IndexRecordOption::WithFreqs));
+                (Occur::Should, q)
+            })
+            .collect();
+        Some(Box::new(BooleanQuery::new(subs)))
     }
 
     /// Urutan pola (frasa) pada satu field dengan offset posisi eksplisit.
@@ -397,9 +437,12 @@ impl Builder<'_> {
             if allow_proximity && items.len() >= 2 && items.iter().all(|i| matches!(i, Node::Term(t) if t.wildcard == Wildcard::None)) && plain.len() >= 2 {
                 let terms: Vec<Term> =
                     plain.iter().take(6).map(|w| Term::from_field_text(self.fields.body_norm, w)).collect();
-                let mut pq = PhraseQuery::new(terms);
-                pq.set_slop(4);
-                out.push(Box::new(BoostQuery::new(Box::new(pq), 1.5)));
+                // Kata berdekatan (slop 4) dan kata persis berurutan (slop 0)
+                // diberi bobot; urutan persis paling tinggi.
+                let mut near = PhraseQuery::new(terms.clone());
+                near.set_slop(4);
+                out.push(Box::new(BoostQuery::new(Box::new(near), 1.5)));
+                out.push(Box::new(BoostQuery::new(Box::new(PhraseQuery::new(terms)), 2.0)));
             }
         }
         out

@@ -130,6 +130,41 @@ pub async fn refresh_rev_terms(state: &AppState) {
     }
 }
 
+/// Pemanasan setelah start: muat bagian indeks yang sering disentuh ke page
+/// cache, lalu jalankan beberapa pencarian kata umum (tanpa menyimpan log).
+pub async fn warm_up(state: &AppState) {
+    let engine = state.engine();
+    let t = Instant::now();
+    let res = tokio::task::spawn_blocking(move || {
+        let bytes = engine.warm_files()?;
+        let opts = maktab_search::SearchOptions::default();
+        for q in ["الله", "قال", "الصلاة", "رسول الله", "\"إنما الأعمال بالنيات\"", "*ات"] {
+            let Ok(node) = maktab_search::query::parse(q) else { continue };
+            let req = maktab_search::SearchRequest {
+                query: node,
+                within: vec![],
+                options: opts.clone(),
+                filters: Default::default(),
+                access: vec![0],
+                sort: maktab_search::SortBy::Relevance,
+                order: maktab_search::SortOrder::Asc,
+                offset: 0,
+                limit: 20,
+                facets: true,
+                snippet_words: 18,
+            };
+            let _ = engine.search(&req);
+        }
+        anyhow::Ok(bytes)
+    })
+    .await;
+    match res {
+        Ok(Ok(b)) => tracing::info!(mb = b / 1_000_000, ms = t.elapsed().as_millis() as u64, "pemanasan indeks selesai"),
+        Ok(Err(e)) => tracing::warn!(error = %e, "pemanasan indeks gagal"),
+        Err(e) => tracing::warn!(error = %e, "pemanasan indeks gagal"),
+    }
+}
+
 /// Jalankan/lanjutkan pengindeksan. `reset`: hapus indeks dan mulai dari awal.
 pub async fn run(state: &AppState, ctl: &JobCtl, reset: bool) -> anyhow::Result<Value> {
     let src = state.shamela.clone().ok_or_else(|| anyhow::anyhow!("SHAMELA_DB tidak dikonfigurasi"))?;

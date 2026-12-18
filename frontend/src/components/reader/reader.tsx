@@ -564,7 +564,7 @@ function BookInfo({ page, cite, fmt, setFmt }: { page: PageData; cite: string; f
     <div className="space-y-4 text-sm">
       <dl className="space-y-2">
         <Row k="Judul"><span dir="auto">{page.book.title}</span></Row>
-        <Row k="Pengarang">{page.authors.map((a) => (
+        <Row k="Pengarang">{!page.authors.length ? <span>Tidak diketahui</span> : null}{page.authors.map((a) => (
           <Link key={a.id} href={`/authors/${encodeURIComponent(a.slug)}`} className="block underline" dir="auto">{a.name}{a.death_h ? ` (w. ${a.death_h} H)` : ""}</Link>
         ))}</Row>
         <Row k="Edisi">{page.edition.label}</Row>
