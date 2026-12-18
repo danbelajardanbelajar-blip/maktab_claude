@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["crates/maktab-text", "crates/maktab-search", "crates/maktab-server"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "AGPL-3.0-or-later"
+rust-version = "1.90"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2

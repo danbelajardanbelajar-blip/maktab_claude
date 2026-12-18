@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   MAKTAB design tokens
+   Palet: deep emerald (merek), warm white (latar), slate (teks),
+   soft gold (aksen terbatas). Lihat docs/DESIGN_SYSTEM bagian di ARCHITECTURE.md.
+   ========================================================================== */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #fbfaf7;
+  --surface: #ffffff;
+  --surface-2: #f4f2ec;
+  --text: #1c2430;
+  --muted: #5f6b7a;
+  --subtle: #616b77;
+  --border: #e6e2d8;
+  --border-strong: #d3cdbf;
+  --brand: #13614b;
+  --brand-strong: #0d4a39;
+  --brand-soft: #e3f1ea;
+  --brand-contrast: #ffffff;
+  --accent: #855a12;
+  --accent-soft: #f6ecd7;
+  --hl: #fbe7a8;
+  --hl-text: #3a2a00;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --success: #146c43;
+  --focus: #1f8a68;
+  --shadow: 0 1px 2px rgb(28 36 48 / 0.04), 0 4px 16px rgb(28 36 48 / 0.05);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0f1513;
+  --surface: #151d1a;
+  --surface-2: #1b2521;
+  --text: #e6ece9;
+  --muted: #a3b0aa;
+  --subtle: #8c9994;
+  --border: #26312d;
+  --border-strong: #34413c;
+  --brand: #5cc49d;
+  --brand-strong: #82d6b6;
+  --brand-soft: #193a2f;
+  --brand-contrast: #08251b;
+  --accent: #d8b46a;
+  --accent-soft: #33291a;
+  --hl: #5b4a12;
+  --hl-text: #fff4cf;
+  --danger: #f2877d;
+  --danger-soft: #3a1d1a;
+  --success: #6fd3a5;
+  --focus: #6fd3a5;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-contrast: var(--brand-contrast);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, serif;
+  --font-arabic: var(--font-naskh), "Noto Naskh Arabic", "Amiri", serif;
+  --radius-card: 14px;
+  --shadow-card: var(--shadow);
+  --breakpoint-3xl: 1920px;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/* Fokus keyboard yang jelas (WCAG 2.2 AA) */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Teks Arab: ruang vertikal cukup agar harakat tidak terpotong */
+.ar,
+[lang="ar"] {
+  font-family: var(--font-arabic);
+  line-height: 2.15;
+  font-size: 1.22em;
+  font-feature-settings: "kern", "liga", "calt";
+}
+
+.ar-tight {
+  font-family: var(--font-arabic);
+  line-height: 1.9;
+}
+
+mark,
+.hl {
+  background: var(--hl);
+  color: var(--hl-text);
+  border-radius: 3px;
+  padding: 0 1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.user-hl-yellow { background: #fff2a8; color: #2c2300; }
+.user-hl-green { background: #c9f0d9; color: #0b2e1c; }
+.user-hl-blue { background: #cfe3ff; color: #0b2347; }
+.user-hl-pink { background: #ffd6e7; color: #4a0e27; }
+.dark .user-hl-yellow { background: #5c4d10; color: #fff7d1; }
+.dark .user-hl-green { background: #1d4a33; color: #dcf7e8; }
+.dark .user-hl-blue { background: #1c3558; color: #dbe9ff; }
+.dark .user-hl-pink { background: #5a2238; color: #ffe3ee; }
+
+/* Tema pembaca */
+.reader-light { --r-bg: #ffffff; --r-text: #1c2430; --r-muted: #5f6b7a; --r-border: #e6e2d8; --hl: #fbe7a8; --hl-text: #3a2a00; }
+.reader-sepia { --r-bg: #f5edda; --r-text: #3b2f1e; --r-muted: #7a6a52; --r-border: #e2d5b8; --hl: #f2d27a; --hl-text: #2e2100; }
+.reader-dark { --r-bg: #121a17; --r-text: #dfe7e3; --r-muted: #9aa8a2; --r-border: #26312d; --hl: #5b4a12; --hl-text: #fff4cf; }
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }

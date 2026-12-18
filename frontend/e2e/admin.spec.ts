@@ -1,0 +1,65 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
+const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
+
+async function login(page: Page) {
+  await page.goto("/login?next=/admin");
+  await page.getByLabel("Email").fill(EMAIL);
+  await page.getByLabel("Kata sandi").fill(PASSWORD);
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin$/);
+}
+
+test.describe("administrator", () => {
+  test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
+
+  test("dashboard menampilkan statistik nyata", async ({ page }) => {
+    await login(page);
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.getByText("Ukuran indeks")).toBeVisible();
+  });
+
+  test("edit teks halaman → revisi baru → terindeks → pulihkan", async ({ page, request }) => {
+    await login(page);
+    // Ambil halaman pertama edisi 3 (buku berbahasa Indonesia).
+    await page.goto("/admin/editions/3");
+    await page.getByRole("link", { name: "Edit" }).first().click();
+    await expect(page.getByRole("heading", { name: /Halaman #/ })).toBeVisible();
+    const editor = page.getByLabel("Teks halaman");
+    const original = await editor.inputValue();
+    const marker = `kataujie2e${Date.now() % 100000}`;
+    await editor.fill(`${original}\n${marker}`);
+    await page.getByLabel("Catatan revisi").fill("uji e2e");
+    await page.getByRole("button", { name: /Simpan \(Ctrl\+S\)/ }).click();
+    await expect(page.getByText(/Disimpan sebagai revisi baru/)).toBeVisible();
+    // Indexing inkremental lewat outbox (beberapa detik).
+    await expect
+      .poll(async () => (await (await request.get(`/api/search?q=${marker}`)).json()).counts.segments, { timeout: 20_000 })
+      .toBe(1);
+    // Pulihkan revisi sebelumnya.
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: /Pulihkan revisi/ }).first().click();
+    await expect(page.getByText("Revisi dipulihkan")).toBeVisible();
+    await expect(editor).toHaveValue(original);
+    await expect
+      .poll(async () => (await (await request.get(`/api/search?q=${marker}`)).json()).counts.segments, { timeout: 20_000 })
+      .toBe(0);
+  });
+
+  test("audit log mencatat perubahan teks", async ({ page }) => {
+    await login(page);
+    await page.goto("/admin/audit");
+    await expect(page.getByText("page.update").first()).toBeVisible();
+  });
+
+  test("CSRF: permintaan mutasi tanpa token ditolak", async ({ page }) => {
+    await login(page);
+    const status = await page.evaluate(async () => {
+      const r = await fetch("/api/me/bookmarks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page_id: 1 }) });
+      return r.status;
+    });
+    expect(status).toBe(403);
+  });
+});

@@ -1,0 +1,24 @@
+# MAKTAB benchmark FINAL 2026-12-16T16:49:35+07:00
+Dataset 100.000 halaman sintetis Arab, ±27 juta kata; DB 127 MB; indeks 231 MB (1 segmen)
+Mesin: Windows 11, i7-10610U 4C/8T 1.8GHz, 16 GB, SSD; klien & PostgreSQL di mesin yang sama; SEARCH_CONCURRENCY=8
+
+## Cold (proses baru), c=1
+simple       c=1 n=143 rps=14 err=0.00% | HTTP p50=60.6 p95=128.9 p99=152.5 ms | mesin p50=30.1 p95=92.2 p99=105.8 ms
+phrase       c=1 n=3467 rps=347 err=0.00% | HTTP p50=2.7 p95=5.0 p99=6.6 ms | mesin p50=6.7 p95=14.6 p99=16.1 ms
+complex      c=1 n=163 rps=16 err=0.00% | HTTP p50=51.8 p95=154.6 p99=320.6 ms | mesin p50=27.8 p95=143.4 p99=283.9 ms
+autocomplete c=1 n=7417 rps=741 err=0.00% | HTTP p50=1.3 p95=1.8 p99=2.4 ms | mesin p50=– p95=– p99=– ms
+metadata     c=1 n=2745 rps=274 err=0.00% | HTTP p50=2.5 p95=7.3 p99=8.8 ms | mesin p50=– p95=– p99=– ms
+
+## Warm, c=1
+simple       c=1 n=171 rps=17 err=0.00% | HTTP p50=56.5 p95=124.6 p99=165.4 ms | mesin p50=32.1 p95=93.5 p99=118.8 ms
+phrase       c=1 n=3391 rps=339 err=0.00% | HTTP p50=2.9 p95=5.1 p99=6.4 ms | mesin p50=– p95=– p99=– ms
+complex      c=1 n=185 rps=18 err=0.00% | HTTP p50=47.7 p95=160.1 p99=225.4 ms | mesin p50=26.3 p95=147.1 p99=199.5 ms
+autocomplete c=1 n=7276 rps=728 err=0.00% | HTTP p50=1.3 p95=1.9 p99=2.5 ms | mesin p50=– p95=– p99=– ms
+metadata     c=1 n=3088 rps=309 err=0.00% | HTTP p50=3.8 p95=6.2 p99=7.0 ms | mesin p50=– p95=– p99=– ms
+
+## Beban bersamaan (mixed)
+mixed        c=4 n=1702 rps=113 err=0.00% | HTTP p50=5.7 p95=147.1 p99=222.8 ms | mesin p50=41.6 p95=145.1 p99=344.0 ms
+mixed        c=8 n=2338 rps=154 err=0.00% | HTTP p50=8.9 p95=225.1 p99=366.0 ms | mesin p50=68.5 p95=248.2 p99=610.2 ms
+mixed        c=16 n=2790 rps=180 err=0.00% | HTTP p50=16.2 p95=365.6 p99=498.9 ms | mesin p50=81.0 p95=280.4 p99=543.7 ms
+mixed        c=32 n=3063 rps=193 err=0.72% | HTTP p50=19.2 p95=656.3 p99=785.9 ms | mesin p50=83.7 p95=275.8 p99=584.3 ms
+SERVER_RAM_PEAK_MB=1.008 SERVER_CPU_AVG_PCT=21,2 (dari 8 logical CPU, selama seluruh run)

@@ -1,0 +1,8 @@
+desktop    /                                                FCP=356ms LCP=356ms CLS=0.000 INP~=32ms
+desktop    /search?q=%22%D8%B5%D9%84%D8%A7%D8%A9%20%D8%A7%D FCP=204ms LCP=620ms CLS=0.002 INP~=32ms
+desktop    /books                                           FCP=252ms LCP=252ms CLS=0.000 INP~=24ms
+desktop    /books/al-mukhtashar-at-tajribi-fil-fiqh-1/editi FCP=248ms LCP=564ms CLS=0.007 INP~=32ms
+mobile-4G  /                                                FCP=1412ms LCP=1272ms CLS=0.000 INP~=304ms
+mobile-4G  /search?q=%22%D8%B5%D9%84%D8%A7%D8%A9%20%D8%A7%D FCP=688ms LCP=688ms CLS=0.000 INP~=312ms
+mobile-4G  /books                                           FCP=1044ms LCP=1044ms CLS=0.001 INP~=24ms
+mobile-4G  /books/al-mukhtashar-at-tajribi-fil-fiqh-1/editi FCP=812ms LCP=812ms CLS=0.001 INP~=16ms

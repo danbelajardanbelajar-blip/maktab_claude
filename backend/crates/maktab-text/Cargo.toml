@@ -1,0 +1,11 @@
+[package]
+name = "maktab-text"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+unicode-normalization = "0.1.26"
+unicode-segmentation = "1.14.0"

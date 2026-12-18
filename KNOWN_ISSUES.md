@@ -1,0 +1,55 @@
+# Masalah & Keterbatasan yang Diketahui
+
+Dilaporkan secara transparan sesuai prinsip proyek.
+
+## Belum memenuhi target / belum teruji
+
+1. **Latensi pencarian sederhana tanpa cache** pada dataset benchmark 100 ribu halaman
+   sedikit di atas target P95 100 ms pada laptop pengembangan (lihat `BENCHMARK_RESULTS.md`).
+   Dataset sintetis Zipf membuat kata umum cocok dengan ±90–100% halaman (kasus terburuk);
+   teks nyata umumnya jauh lebih selektif. Perlu diukur ulang di VPS target.
+2. **Beban bersamaan tinggi** (c ≥ 16 pada 4 inti): P95 HTTP melebihi target; pada c=32
+   sebagian kecil permintaan ditolak 503 (backpressure semaphore, perilaku yang disengaja).
+3. **INP mobile** (CPU diperlambat 4×) ±300 ms di beranda & hasil pencarian (target 200 ms);
+   desktop ±30 ms.
+4. **Docker Compose, Dockerfile, Caddy belum dijalankan** — Docker tidak tersedia di mesin
+   pengembangan. Wajib diuji di staging sebelum produksi.
+5. **Google Sign-In** belum diuji ujung-ke-ujung (butuh kredensial OAuth).
+6. **Import PDF** membutuhkan `pdftotext` (ada di image Docker, tidak di mesin dev);
+   **import SQLite** belum diuji dengan berkas nyata.
+7. Evaluasi kualitas relevansi (Precision@K, Recall@K, MRR, NDCG) belum dilakukan.
+8. Uji Playwright untuk alur import UI & fitur pembaca (highlight/catatan dari seleksi)
+   baru diuji manual/sebagian.
+
+## Koleksi Syamilah (`SHAMELA_DB`)
+
+- Indeks ramping: mode **harakat persis, stem, dan akar kata belum tersedia** (ditolak
+  dengan pesan jelas). Menambah field eksak diperkirakan menggandakan ukuran indeks.
+- Kata yang sangat umum (mis. قال, الله) cocok dengan ratusan ribu sampai jutaan halaman.
+  Pencarian tanpa cache untuk kata-kata ini butuh ratusan ms hingga beberapa detik,
+  karena jumlah hasil dan faset dihitung persis atas semua kecocokan. Lihat
+  BENCHMARK_RESULTS.md.
+- Akhiran (`*كلمة`) memindai kamus term tanpa field kata terbalik: ±0,2 detik pada
+  200 ribu halaman, lebih lambat pada koleksi penuh.
+- Jumlah jilid per kitab dihitung saat halaman kitab dibuka (lalu di-cache); statistik
+  "Jilid" di beranda tidak ditampilkan.
+- Penanda tautan Syamilah `¬` dan sisa `()` tampil apa adanya di badan teks (teks asli
+  tidak diubah).
+- 14.590 kitab merujuk pengarang yang tidak ada di tabel `authors`; ditampilkan tanpa
+  pengarang.
+- Server dimatikan paksa (mis. `stop-maktab.bat`): pengindeksan berlanjut dari commit
+  terakhir, sehingga kerja maksimal ±5 menit diulang.
+- Koleksi pribadi pengguna belum mendukung kitab Syamilah. Tabel sumber lain (rawi,
+  Al-Qur'an, matan–syarah, PDF) belum dimanfaatkan.
+
+## Keterbatasan desain saat ini
+
+- Mode akar kata eksperimental (tanpa kamus morfologi).
+- CSP memakai `'unsafe-inline'` untuk skrip.
+- Passkey belum ada; antarmuka hanya bahasa Indonesia (pengaturan bahasa UI belum ada).
+- Rate limit & cache in-process → perlu Valkey bila backend multi-instance.
+- ESLint belum terpasang (registry npm bermasalah saat instalasi); `tsc --noEmit` dipakai.
+- `next start` memperingatkan konfigurasi `output: standalone`; produksi memakai
+  `node .next/standalone/server.js` (Dockerfile frontend sudah demikian).
+- OCR tidak termasuk (hanya dirancang sebagai pipeline terpisah).
+- Visual regression berbasis snapshot belum ada.

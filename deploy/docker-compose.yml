@@ -1,0 +1,132 @@
+# MAKTAB — Docker Compose produksi.
+#   cp deploy/.env.example deploy/.env   # isi nilai Anda
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env --env-file deploy/profiles/small.env up -d
+# Hanya Caddy (80/443) yang terbuka ke internet. PostgreSQL, backend, dan
+# frontend berada di jaringan internal.
+
+name: maktab
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: maktab
+      POSTGRES_USER: maktab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE:-1536MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINT_MEM:-256MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-60}
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - log_min_duration_statement=500
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maktab -d maktab"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: "${PG_MEM_LIMIT:-1500m}", cpus: "${PG_CPUS:-1.5}" }
+    logging: *logging
+
+  backend:
+    image: maktab-backend:${MAKTAB_VERSION:-latest}
+    build: { context: ../backend }
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://maktab:${POSTGRES_PASSWORD}@postgres:5432/maktab
+      DATA_DIR: /data
+      PUBLIC_BASE_URL: https://${MAKTAB_DOMAIN:?isi MAKTAB_DOMAIN}
+      COOKIE_SECURE: "true"
+      DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-16}
+      INDEX_WRITER_HEAP_MB: ${INDEX_WRITER_HEAP_MB:-128}
+      SEARCH_CONCURRENCY: ${SEARCH_CONCURRENCY:-16}
+      CACHE_SEARCH_ENTRIES: ${CACHE_SEARCH_ENTRIES:-5000}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-200}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      RUST_LOG: ${RUST_LOG:-info,tower_http=warn,sqlx=warn}
+    volumes:
+      - maktab-data:/data
+    networks: [internal]
+    deploy:
+      resources:
+        limits: { memory: "${BACKEND_MEM_LIMIT:-1500m}", cpus: "${BACKEND_CPUS:-2}" }
+    logging: *logging
+
+  frontend:
+    image: maktab-frontend:${MAKTAB_VERSION:-latest}
+    build:
+      context: ../frontend
+      args: { NEXT_PUBLIC_SITE_URL: "https://${MAKTAB_DOMAIN}" }
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    environment:
+      BACKEND_URL: http://backend:8080
+      NEXT_PUBLIC_SITE_URL: https://${MAKTAB_DOMAIN}
+    networks: [internal]
+    deploy:
+      resources:
+        limits: { memory: "${FRONTEND_MEM_LIMIT:-512m}", cpus: "${FRONTEND_CPUS:-1}" }
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [frontend, backend]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      MAKTAB_DOMAIN: ${MAKTAB_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [internal, public]
+    logging: *logging
+
+  # Pemantauan opsional (profil "monitoring"): Uptime Kuma memantau
+  # /api/healthz dan halaman utama; UI hanya diikat ke localhost VPS
+  # (akses lewat SSH tunnel: ssh -L 3001:127.0.0.1:3001 vps).
+  uptime:
+    image: louislam/uptime-kuma:1
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports: ["127.0.0.1:3001:3001"]
+    volumes: [uptime-data:/app/data]
+    networks: [internal]
+    logging: *logging
+
+networks:
+  internal: { internal: false }
+  public: {}
+
+volumes:
+  pgdata:
+  maktab-data:
+  caddy-data:
+  caddy-config:
+  uptime-data:

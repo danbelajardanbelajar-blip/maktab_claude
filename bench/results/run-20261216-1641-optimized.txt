@@ -1,0 +1,24 @@
+# MAKTAB benchmark (indeks teroptimasi, 1 segmen) 2026-12-16T16:41:50+07:00
+Dataset 100.000 halaman sintetis Arab, ±27 juta kata; DB 127 MB; indeks 231 MB
+Mesin: Windows 11, i7-10610U 4C/8T, 16 GB, SSD; klien & PostgreSQL di mesin yang sama; SEARCH_CONCURRENCY=8
+
+## Cold (proses baru), c=1
+simple       c=1 n=107 rps=13 err=0.00% | HTTP p50=63.2 p95=165.6 p99=230.5 ms | mesin p50=30.4 p95=113.3 p99=140.7 ms
+phrase       c=1 n=2216 rps=277 err=0.00% | HTTP p50=3.0 p95=5.6 p99=24.9 ms | mesin p50=6.7 p95=14.5 p99=15.0 ms
+complex      c=1 n=131 rps=16 err=0.00% | HTTP p50=50.2 p95=157.6 p99=203.9 ms | mesin p50=23.8 p95=125.1 p99=178.4 ms
+autocomplete c=1 n=6764 rps=846 err=0.00% | HTTP p50=1.1 p95=1.6 p99=2.2 ms | mesin p50=– p95=– p99=– ms
+metadata     c=1 n=2056 rps=257 err=0.00% | HTTP p50=3.9 p95=7.4 p99=10.4 ms | mesin p50=– p95=– p99=– ms
+
+## Warm, c=1
+simple       c=1 n=126 rps=16 err=0.00% | HTTP p50=62.1 p95=141.7 p99=179.8 ms | mesin p50=33.0 p95=103.6 p99=133.2 ms
+phrase       c=1 n=3071 rps=384 err=0.00% | HTTP p50=2.7 p95=4.3 p99=5.5 ms | mesin p50=– p95=– p99=– ms
+complex      c=1 n=133 rps=16 err=0.00% | HTTP p50=50.1 p95=194.3 p99=260.7 ms | mesin p50=23.7 p95=169.5 p99=228.8 ms
+autocomplete c=1 n=5064 rps=633 err=0.00% | HTTP p50=1.5 p95=2.2 p99=3.5 ms | mesin p50=– p95=– p99=– ms
+metadata     c=1 n=2109 rps=263 err=0.00% | HTTP p50=3.1 p95=7.5 p99=9.0 ms | mesin p50=– p95=– p99=– ms
+
+## Beban bersamaan (mixed)
+mixed        c=4 n=1212 rps=100 err=0.00% | HTTP p50=6.3 p95=155.8 p99=224.5 ms | mesin p50=44.1 p95=142.8 p99=341.1 ms
+mixed        c=8 n=1794 rps=148 err=0.00% | HTTP p50=8.7 p95=245.7 p99=337.4 ms | mesin p50=78.8 p95=246.8 p99=349.5 ms
+mixed        c=16 n=2173 rps=177 err=0.00% | HTTP p50=21.2 p95=381.5 p99=536.3 ms | mesin p50=95.3 p95=310.4 p99=675.0 ms
+mixed        c=32 n=2215 rps=178 err=0.32% | HTTP p50=25.5 p95=642.5 p99=788.3 ms | mesin p50=75.2 p95=291.2 p99=524.2 ms
+SERVER_RAM_PEAK_MB=876 SERVER_CPU_AVG_PCT=22,1 (dari 8 logical CPU)

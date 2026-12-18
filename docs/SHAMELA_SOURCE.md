@@ -1,0 +1,78 @@
+# Sumber Koleksi: Basis Data Maktabah Syamilah (SQLite, baca-saja)
+
+MAKTAB dapat memakai basis data kitab SQLite berformat Maktabah Syamilah **langsung**
+sebagai sumber koleksi utama, tanpa mengimpor isinya ke PostgreSQL.
+
+```env
+# backend/.env
+SHAMELA_DB=D:/db/maktabah.db
+SHAMELA_INDEX_THREADS=3      # thread pengindeks
+SHAMELA_INDEX_HEAP_MB=768    # memori pengindeks
+SHAMELA_AUTO_INDEX=true      # mulai/lanjutkan pengindeksan saat server menyala
+```
+
+## Jaminan baca-saja
+
+- Berkas dibuka dengan URI `file:…?mode=ro`, flag `SQLITE_OPEN_READ_ONLY`, dan
+  `PRAGMA query_only = 1`. Kode tidak berisi satu pun perintah tulis ke sumber.
+- Teks asli tidak diubah. Untuk tampilan, pemisah baris `\r` diseragamkan menjadi `\n`,
+  dan halaman dipisah menjadi badan teks + catatan kaki pada garis `__________`.
+  Huruf, harakat, dan tanda baca tetap seperti aslinya.
+
+## Struktur sumber yang dipakai
+
+| Tabel sumber | Dipakai sebagai |
+|---|---|
+| `books_meta` (bkid, bk, cat, authno, inf, betaka) | Kitab. Satu kitab = satu edisi "Edisi Maktabah Syamilah". `betaka` = kartu kitab (penerbit, tahqiq, cetakan) |
+| `authors` (authid, auth, inf, HigriD, AD) | Pengarang (wafat H/M; 99999/kosong = tidak diketahui) |
+| `categories` (id, name, catord) | Kategori (datar) |
+| `pages` (rowid, book_id, id, part, page, nass) | Halaman. `rowid` = id halaman global MAKTAB; `id` = urutan dalam kitab (URL pembaca); `part` = jilid; `page` = nomor cetak |
+| `titles` (book_id, id, lvl, tit) | Daftar isi; `id` = halaman awal bab, `lvl` = tingkat |
+
+Katalog kitab, pengarang, dan kategori (±30 ribu baris) dimuat ke memori saat server
+menyala (±0,7 detik). Teks halaman dibaca per permintaan lewat `rowid` atau primary key.
+Jumlah halaman per kitab dihitung sekali di latar (±8 detik), lalu disimpan di
+`DATA_DIR/shamela/page_counts.json`. Cache ini dibuat ulang bila ukuran atau waktu
+berkas sumber berubah.
+
+Tabel lain (`pages_fts`, `rowa`, `quran_*`, `matn_sharh_*`, `book_pdf`, dsb.) belum
+dipakai.
+
+## Indeks pencarian (profil ramping)
+
+Mesin pencarian MAKTAB (Tantivy, analyzer Arab yang sama dengan highlighter) membangun
+indeks di `DATA_DIR/shamela/index`. Profil **ramping** dipilih karena ukuran koleksi
+(13,7 juta halaman, ±29 GB teks):
+
+- Field yang diindeks: badan teks, catatan kaki, judul bab, judul kitab + pengarang, dan
+  jembatan lintas halaman. Semuanya ternormalisasi dan berposisi (frasa, NEAR).
+- Indeks tidak menyimpan salinan teks. Cuplikan hasil dihitung dari teks sumber untuk
+  hasil yang ditampilkan saja.
+- Fitur yang didukung: mode Normal (abaikan harakat), penyatuan huruf, klitik, frasa,
+  Boolean, NEAR/ONEAR, awalan/akhiran/infiks, fuzzy, did-you-mean, faset (kitab,
+  pengarang, kategori, abad wafat).
+- Belum tersedia: mode "harakat persis", stem, dan akar kata. API menolak mode-mode ini
+  dengan pesan jelas, dan UI menyembunyikannya.
+
+### Pengindeksan bertahap, dapat dijeda dan dilanjutkan
+
+- Tabel `pages` dibaca berurutan menurut `rowid` per 2.000 halaman.
+- Commit dilakukan setiap 300 ribu halaman atau 5 menit. Titik lanjut (`last_rowid`)
+  tersimpan sebagai payload commit Tantivy, sehingga atomik dengan isi indeks.
+- Kitab yang sudah ter-commit langsung dapat dicari.
+- Jeda, lanjut, dan batal tersedia di Admin → Pekerjaan latar. Bila server mati
+  mendadak, pengindeksan berlanjut dari commit terakhir saat server menyala lagi.
+- CLI: `maktab-server shamela-index [--reset]`.
+- Admin → Indeks pencarian menampilkan kemajuan dan tombol "Bangun ulang dari awal".
+
+## Data pengguna
+
+Bookmark, catatan, highlight pribadi, dan riwayat baca merujuk `rowid` halaman sumber
+dengan kolom `source = 1` (migrasi `0002_external_source.sql`). Untuk data `source = 0`
+(PostgreSQL), konsistensinya dijaga oleh trigger.
+
+## Yang tidak berlaku pada sumber baca-saja
+
+Menu admin untuk mengelola isi (buku, pengarang, kategori, penerbit, tag, koleksi,
+import) disembunyikan. Endpoint import dan reindex per edisi menolak dengan pesan yang
+jelas. Koleksi pribadi pengguna belum mendukung kitab Syamilah.

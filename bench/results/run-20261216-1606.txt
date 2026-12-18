@@ -1,0 +1,25 @@
+# MAKTAB benchmark 2026-12-16T16:06:50+07:00
+Dataset: 100.000 halaman sintetis Arab (50 buku x 2.000 hlm, ±27 juta kata), 1 segmen/halaman
+Server: release, Windows 11, Intel i7-10610U (4 inti/8 thread), 16 GB RAM, SSD; PostgreSQL 18.4 lokal; klien di mesin yang sama
+
+## Cold: proses server baru, cache aplikasi kosong (page cache OS bisa hangat), c=1, --nocache
+simple       c=1 n=1043 rps=104 err=0.00% | HTTP p50=2.4 p95=74.9 p99=123.2 ms | mesin p50=60.0 p95=115.4 p99=270.7 ms
+phrase       c=1 n=5071 rps=507 err=0.00% | HTTP p50=1.7 p95=3.1 p99=6.5 ms | mesin p50=18.4 p95=287.0 p99=287.0 ms
+complex      c=1 n=53 rps=5 err=0.00% | HTTP p50=74.3 p95=696.7 p99=1074.1 ms | mesin p50=56.0 p95=672.0 p99=1046.8 ms
+autocomplete c=1 n=7468 rps=747 err=0.00% | HTTP p50=1.2 p95=2.1 p99=4.3 ms | mesin p50=– p95=– p99=– ms
+metadata     c=1 n=4581 rps=458 err=0.00% | HTTP p50=2.6 p95=4.4 p99=7.1 ms | mesin p50=– p95=– p99=– ms
+
+## Warm, c=1, --nocache (variasi size agar cache hasil tidak terpakai)
+simple       c=1 n=2976 rps=298 err=0.00% | HTTP p50=3.0 p95=4.7 p99=7.0 ms | mesin p50=– p95=– p99=– ms
+phrase       c=1 n=3988 rps=399 err=0.00% | HTTP p50=2.2 p95=5.1 p99=7.8 ms | mesin p50=– p95=– p99=– ms
+complex      c=1 n=58 rps=6 err=0.00% | HTTP p50=73.7 p95=698.9 p99=918.6 ms | mesin p50=77.6 p95=674.8 p99=897.0 ms
+autocomplete c=1 n=10591 rps=1059 err=0.00% | HTTP p50=0.8 p95=1.4 p99=2.3 ms | mesin p50=– p95=– p99=– ms
+metadata     c=1 n=4909 rps=491 err=0.00% | HTTP p50=2.5 p95=4.0 p99=6.3 ms | mesin p50=– p95=– p99=– ms
+
+## Warm dengan cache hasil (c=1)
+simple       c=1 n=2999 rps=300 err=0.00% | HTTP p50=2.4 p95=4.4 p99=44.7 ms | mesin p50=54.3 p95=58.5 p99=82.3 ms
+
+## Beban bersamaan, mixed, --nocache
+mixed        c=8 n=1497 rps=72 err=0.00% | HTTP p50=6.7 p95=712.0 p99=1889.0 ms | mesin p50=204.7 p95=1831.3 p99=3070.1 ms
+mixed        c=32 n=1804 rps=79 err=0.89% | HTTP p50=147.2 p95=1040.4 p99=3591.2 ms | mesin p50=557.4 p95=3973.3 p99=4549.0 ms
+mixed        c=64 n=1738 rps=11 err=2.19% | HTTP p50=367.6 p95=1947.9 p99=145942.6 ms | mesin p50=581.1 p95=3889.1 p99=4135.2 ms
