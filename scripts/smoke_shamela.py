@@ -103,7 +103,8 @@ def t_catalog():
     a, _ = get("/authors?size=5")
     assert a["total"] > 1000
     c, _ = get("/categories")
-    assert len(c) > 100
+    # Kategori tanpa kitab disembunyikan; yang tampil semuanya berisi kitab.
+    assert len(c) > 70 and all(x["books"] > 0 for x in c), f"{len(c)} kategori"
     s, _ = get("/suggest?q=" + urllib.parse.quote("صحيح"))
     assert s["books"], "saran judul kosong"
     get("/books/999999999", expect=404)

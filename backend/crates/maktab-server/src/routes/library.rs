@@ -196,7 +196,7 @@ pub async fn list_books(State(state): State<AppState>, MaybeUser(user): MaybeUse
               (WITH RECURSIVE d AS (SELECT $4::bigint AS id UNION SELECT x.id FROM categories x JOIN d ON x.parent_id = d.id) SELECT id FROM d)))
          AND ($5::bigint IS NULL OR b.id IN (SELECT book_id FROM book_authors WHERE person_id = $5))
          AND ($6::smallint IS NULL OR b.language_id = $6)
-         AND ($7::bigint IS NULL OR b.id IN (SELECT book_id FROM collection_books WHERE collection_id = $7))"
+         AND ($7::bigint IS NULL OR b.id IN (SELECT book_id FROM collection_books WHERE collection_id = $7 AND source = 0))"
     );
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM books b WHERE {where_}"))
         .bind(&lv)
@@ -715,9 +715,6 @@ pub async fn category_detail(State(state): State<AppState>, Path(slug): Path<Str
 }
 
 pub async fn collection_detail(State(state): State<AppState>, MaybeUser(user): MaybeUser, Path(slug): Path<String>) -> ApiResult<Json<Value>> {
-    if state.shamela.is_some() {
-        return Err(ApiError::NotFound);
-    }
     let c: (i64, Option<i64>, String, String, Option<String>, bool) =
         sqlx::query_as("SELECT id, owner_id, slug, name, description, is_public FROM collections WHERE (slug = $1 AND owner_id IS NULL) OR id::text = $1 LIMIT 1")
             .bind(&slug)
@@ -728,9 +725,19 @@ pub async fn collection_detail(State(state): State<AppState>, MaybeUser(user): M
     if !c.5 && !is_owner {
         return Err(ApiError::NotFound);
     }
+    if let Some(src) = &state.shamela {
+        // Koleksi pribadi berisi kitab Syamilah: kartu dari katalog di memori.
+        let ids: Vec<i64> = sqlx::query_scalar("SELECT book_id FROM collection_books WHERE collection_id = $1 AND source = $2 ORDER BY ord, book_id")
+            .bind(c.0)
+            .bind(state.source_code())
+            .fetch_all(&state.db)
+            .await?;
+        let books: Vec<Value> = ids.iter().filter_map(|id| src.catalog.book(*id)).map(|b| crate::shamela::api::book_card(src, b)).collect();
+        return Ok(Json(json!({"id": c.0, "slug": c.2, "name": c.3, "description": c.4, "is_public": c.5, "is_owner": is_owner, "books": books})));
+    }
     let (lv, unpub) = access_sql(user.as_ref());
     let books: Vec<BookCard> = sqlx::query_as(&format!(
-        "{BOOK_CARD_SELECT} JOIN collection_books cb ON cb.book_id = b.id WHERE cb.collection_id = $3 AND {BOOK_VISIBLE} ORDER BY cb.ord, b.search_label"
+        "{BOOK_CARD_SELECT} JOIN collection_books cb ON cb.book_id = b.id AND cb.source = 0 WHERE cb.collection_id = $3 AND {BOOK_VISIBLE} ORDER BY cb.ord, b.search_label"
     ))
     .bind(&lv)
     .bind(unpub)

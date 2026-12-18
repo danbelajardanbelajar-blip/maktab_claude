@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.4 — 2026-12-18
+
+### Ditambahkan
+- ESLint (`eslint-config-next` core-web-vitals + typescript). `npm run lint` kini
+  menjalankan `tsc` lalu `eslint`, dengan 0 error dan 0 peringatan.
+- Koleksi pribadi untuk kitab Syamilah, juga untuk buku PostgreSQL:
+  - Tombol "Simpan ke koleksi" di halaman kitab (centang per koleksi, buat koleksi
+    baru).
+  - Hapus kitab dari halaman koleksi (khusus pemilik).
+  - Migrasi `0003_collection_source.sql`.
+- Daftar kitab bisa dicari lewat kartu kitab (penerbit, muhaqqiq, cetakan); daftar
+  pengarang lewat biografi.
+- `bench/web-vitals.mjs`: FCP/LCP/CLS/INP untuk desktop dan mobile 4G (CPU 4×).
+
+### Diperbaiki
+- 16 pola `setState` di dalam `useEffect` (render berantai) diganti pola yang
+  dianjurkan React:
+  - `useResetOnChange` untuk state yang direset saat prop berubah;
+  - nilai turunan dihitung saat render;
+  - `useSyncExternalStore` untuk tema dan preferensi pembaca;
+  - pembaruan state hanya di callback respons.
+- Editor halaman: draf autosave ditawarkan lewat banner (sebelumnya `window.confirm`
+  di dalam effect); undo/redo berbasis state.
+- CLS beranda di mobile 0,166 → lihat BENCHMARK_RESULTS. Font antarmuka (Inter) kini
+  `display: optional`.
+- Kategori tanpa kitab tidak ditampilkan di daftar kategori Syamilah.
+
 ## 0.2.3 — 2026-12-18
 
 ### Diperbaiki (diukur dengan `scripts/eval_relevance.py`)

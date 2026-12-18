@@ -1,0 +1,8 @@
+desktop    /                                        FCP=188ms LCP=188ms CLS=0.000 INP~=32ms (median 3×)
+desktop    /search?q=%D8%A8%D9%8A%D8%B9%20%D8%A7%D9 FCP=152ms LCP=428ms CLS=0.005 INP~=48ms (median 3×)
+desktop    /books                                   FCP=128ms LCP=300ms CLS=0.045 INP~=48ms (median 3×)
+desktop    /books/4552                              FCP=140ms LCP=140ms CLS=0.001 INP~=32ms (median 3×)
+mobile-4G  /                                        FCP=1456ms LCP=1456ms CLS=0.001 INP~=112ms (median 3×)
+mobile-4G  /search?q=%D8%A8%D9%8A%D8%B9%20%D8%A7%D9 FCP=1848ms LCP=2096ms CLS=0.042 INP~=184ms (median 3×)
+mobile-4G  /books                                   FCP=1336ms LCP=1336ms CLS=0.001 INP~=144ms (median 3×)
+mobile-4G  /books/4552                              FCP=1208ms LCP=1208ms CLS=0.014 INP~=96ms (median 3×)

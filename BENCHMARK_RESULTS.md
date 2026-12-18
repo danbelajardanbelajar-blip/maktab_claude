@@ -246,3 +246,32 @@ Ulang ukur setelah perubahan, 10 kali per query, p50 mesin:
 - Kegagalan set A sebagian besar adalah teks duplikat: halaman lain memuat urutan yang
   sama.
 - Evaluasi topikal dengan penilai manusia belum dilakukan.
+
+## Web Vitals koleksi Syamilah, 18 Desember 2026
+
+Skrip: `cd frontend && node ../bench/web-vitals.mjs`.
+- Chromium (Playwright), build produksi, backend release.
+- Median 3 kali per halaman.
+- Profil mobile: 390 px, RTT 150 ms, unduh 1,6 Mbps, CPU 4×.
+- INP diperkirakan dari Event Timing untuk interaksi nyata: ketik di kotak pencarian,
+  buka/tutup menu, ganti tema.
+
+| Profil | Halaman | FCP | LCP | CLS | INP~ |
+|---|---|---:|---:|---:|---:|
+| desktop | / | 188 ms | 188 ms | 0,000 | 32 ms |
+| desktop | /search (بيع العينة) | 152 ms | 428 ms | 0,005 | 48 ms |
+| desktop | /books | 128 ms | 300 ms | 0,045 | 48 ms |
+| desktop | /books/4552 | 140 ms | 140 ms | 0,001 | 32 ms |
+| mobile-4G | / | 1.456 ms | 1.456 ms | **0,001** (sebelumnya 0,166) | 112 ms |
+| mobile-4G | /search | 1.848 ms | 2.096 ms | 0,042 | 184 ms |
+| mobile-4G | /books | 1.336 ms | 1.336 ms | 0,001 | 144 ms |
+| mobile-4G | /books/4552 | 1.208 ms | 1.208 ms | 0,014 | 96 ms |
+
+**CLS beranda mobile 0,166 → 0,001.** Penyebabnya terlacak lewat sumber layout-shift:
+pertukaran font Inter (`display: swap`) mengubah lebar judul besar, sehingga kotak
+pencarian dan seluruh isi di bawahnya terdorong. Perbaikan: Inter memakai
+`display: optional`.
+
+Semua INP mobile kini di bawah target 200 ms. Pengukuran 16 Des (±300 ms) memakai data
+contoh dan skenario interaksi yang berbeda, sehingga perbandingannya tidak setara
+persis.

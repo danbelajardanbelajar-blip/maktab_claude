@@ -95,6 +95,8 @@ pub struct Author {
     pub death_h: Option<i64>,
     pub death_ce: Option<i64>,
     pub label: String,
+    /// Biografi ternormalisasi (untuk pencarian daftar pengarang).
+    pub bio_label: String,
     pub books: Vec<i64>,
 }
 
@@ -107,6 +109,8 @@ pub struct Book {
     pub author: i64,
     pub info: String,
     pub card: String,
+    /// Kartu kitab + keterangan ternormalisasi (penerbit, tahqiq, dsb.).
+    pub card_label: String,
 }
 
 pub struct Catalog {
@@ -176,13 +180,15 @@ fn load_catalog(pool: &Pool, source_time: chrono::DateTime<chrono::Utc>) -> anyh
         while let Some(r) = rows.next()? {
             let id = int_of(r.get(0)?).unwrap_or(0);
             let name = text_of(r.get(1)?).trim().to_owned();
+            let bio = text_of(r.get(2)?).replace("\r\n", "\n").replace('\r', "\n");
             authors.insert(
                 id,
                 Author {
                     id,
                     label: maktab_text::normalize::normalize_label(&name),
                     name,
-                    bio: text_of(r.get(2)?).replace("\r\n", "\n").replace('\r', "\n"),
+                    bio_label: maktab_text::normalize::normalize_label(&bio),
+                    bio,
                     death_h: plausible_year(int_of(r.get(3)?), 1500),
                     death_ce: plausible_year(int_of(r.get(4)?), 2100),
                     books: Vec::new(),
@@ -194,14 +200,17 @@ fn load_catalog(pool: &Pool, source_time: chrono::DateTime<chrono::Utc>) -> anyh
         let mut rows = st.query([])?;
         while let Some(r) = rows.next()? {
             let title = text_of(r.get(1)?).trim().to_owned();
+            let info = text_of(r.get(4)?).trim().to_owned();
+            let card = text_of(r.get(5)?).replace("\r\n", "\n").replace('\r', "\n").trim().to_owned();
             books.push(Book {
                 id: int_of(r.get(0)?).unwrap_or(0),
                 label: maktab_text::normalize::normalize_label(&title),
                 title,
                 category: int_of(r.get(2)?).unwrap_or(-1),
                 author: int_of(r.get(3)?).unwrap_or(-1),
-                info: text_of(r.get(4)?).trim().to_owned(),
-                card: text_of(r.get(5)?).replace("\r\n", "\n").replace('\r', "\n").trim().to_owned(),
+                card_label: maktab_text::normalize::normalize_label(&format!("{info} {card}")),
+                info,
+                card,
             });
         }
         Ok((categories, authors, books))

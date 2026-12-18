@@ -532,15 +532,29 @@ pub async fn save_settings(State(state): State<AppState>, AuthUser(u): AuthUser,
 }
 
 // Koleksi pribadi
-pub async fn my_collections(State(state): State<AppState>, AuthUser(u): AuthUser) -> ApiResult<Json<Value>> {
-    let rows: Vec<(i64, String, Option<String>, bool, i64)> = sqlx::query_as(
-        "SELECT c.id, c.name, c.description, c.is_public, (SELECT count(*) FROM collection_books cb WHERE cb.collection_id = c.id)
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct MyCollectionsParams {
+    /// Bila diisi: sertakan `has_book` (apakah kitab ini sudah ada di koleksi).
+    pub book: Option<i64>,
+}
+
+pub async fn my_collections(State(state): State<AppState>, AuthUser(u): AuthUser, Query(p): Query<MyCollectionsParams>) -> ApiResult<Json<Value>> {
+    let rows: Vec<(i64, String, String, Option<String>, bool, i64, bool)> = sqlx::query_as(
+        "SELECT c.id, c.slug, c.name, c.description, c.is_public,
+                (SELECT count(*) FROM collection_books cb WHERE cb.collection_id = c.id AND cb.source = $2),
+                EXISTS (SELECT 1 FROM collection_books cb WHERE cb.collection_id = c.id AND cb.source = $2 AND cb.book_id = $3)
          FROM collections c WHERE c.owner_id = $1 ORDER BY c.created_at DESC",
     )
     .bind(u.id)
+    .bind(state.source_code())
+    .bind(p.book.unwrap_or(-1))
     .fetch_all(&state.db)
     .await?;
-    Ok(Json(json!(rows.into_iter().map(|(id, n, d, p, c)| json!({"id": id, "name": n, "description": d, "is_public": p, "books": c})).collect::<Vec<_>>())))
+    Ok(Json(json!(rows
+        .into_iter()
+        .map(|(id, slug, n, d, pubc, c, has)| json!({"id": id, "slug": slug, "name": n, "description": d, "is_public": pubc, "books": c, "has_book": has}))
+        .collect::<Vec<_>>())))
 }
 
 #[derive(Deserialize)]
@@ -573,14 +587,40 @@ pub struct CollectionBookBody {
 }
 
 pub async fn collection_add_book(State(state): State<AppState>, AuthUser(u): AuthUser, Path(id): Path<i64>, Json(b): Json<CollectionBookBody>) -> ApiResult<Json<Value>> {
-    if state.shamela.is_some() {
-        return Err(ApiError::BadRequest("Koleksi pribadi belum tersedia untuk koleksi Syamilah".into()));
-    }
     let owner: Option<i64> = sqlx::query_scalar("SELECT owner_id FROM collections WHERE id = $1").bind(id).fetch_optional(&state.db).await?.flatten();
     if owner != Some(u.id) {
         return Err(ApiError::NotFound);
     }
-    sqlx::query("INSERT INTO collection_books (collection_id, book_id) VALUES ($1,$2) ON CONFLICT DO NOTHING").bind(id).bind(b.book_id).execute(&state.db).await?;
+    // Kitab harus ada dan dapat diakses di sumber aktif.
+    match &state.shamela {
+        Some(src) => {
+            src.catalog.book(b.book_id).ok_or(ApiError::NotFound)?;
+        }
+        None => {
+            let (lv, unpub) = crate::routes::library::access_sql(Some(&u));
+            let ok: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM books b WHERE b.id = $3 AND ((b.status = 'published' AND b.access_level = ANY($1)) OR $2))",
+            )
+            .bind(&lv)
+            .bind(unpub)
+            .bind(b.book_id)
+            .fetch_one(&state.db)
+            .await?;
+            if !ok {
+                return Err(ApiError::NotFound);
+            }
+        }
+    }
+    sqlx::query(
+        "INSERT INTO collection_books (collection_id, book_id, source, ord)
+         VALUES ($1, $2, $3, COALESCE((SELECT max(ord) + 1 FROM collection_books WHERE collection_id = $1), 0))
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(id)
+    .bind(b.book_id)
+    .bind(state.source_code())
+    .execute(&state.db)
+    .await?;
     Ok(Json(json!({"ok": true})))
 }
 
@@ -589,7 +629,12 @@ pub async fn collection_remove_book(State(state): State<AppState>, AuthUser(u): 
     if owner != Some(u.id) {
         return Err(ApiError::NotFound);
     }
-    sqlx::query("DELETE FROM collection_books WHERE collection_id = $1 AND book_id = $2").bind(id).bind(book).execute(&state.db).await?;
+    sqlx::query("DELETE FROM collection_books WHERE collection_id = $1 AND book_id = $2 AND source = $3")
+        .bind(id)
+        .bind(book)
+        .bind(state.source_code())
+        .execute(&state.db)
+        .await?;
     Ok(Json(json!({"ok": true})))
 }
 

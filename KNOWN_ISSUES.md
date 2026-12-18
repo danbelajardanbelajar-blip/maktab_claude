@@ -10,8 +10,8 @@ Dilaporkan secara transparan sesuai prinsip proyek.
    teks nyata umumnya jauh lebih selektif. Perlu diukur ulang di VPS target.
 2. **Beban bersamaan tinggi** (c ≥ 16 pada 4 inti): P95 HTTP melebihi target; pada c=32
    sebagian kecil permintaan ditolak 503 (backpressure semaphore, perilaku yang disengaja).
-3. **INP mobile** (CPU diperlambat 4×) ±300 ms di beranda & hasil pencarian (target 200 ms);
-   desktop ±30 ms.
+3. (Diperbarui 18 Des) INP mobile (CPU 4×) koleksi Syamilah: 96–184 ms, semuanya di
+   bawah target 200 ms (lihat BENCHMARK_RESULTS.md, Web Vitals).
 4. **Docker Compose, Dockerfile, Caddy belum dijalankan** — Docker tidak tersedia di mesin
    pengembangan. Wajib diuji di staging sebelum produksi.
 5. **Google Sign-In** belum diuji ujung-ke-ujung (butuh kredensial OAuth).
@@ -45,8 +45,10 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 - Server dimatikan paksa (mis. `stop-maktab.bat`): pengindeksan berlanjut dari commit
   terakhir, sehingga kerja maksimal ±5 menit diulang. Laptop yang tidur juga menghentikan
   pengindeksan; pada 16–17 Des laptop tidur 4 jam 24 menit.
-- Koleksi pribadi pengguna belum mendukung kitab Syamilah. Tabel sumber lain (rawi,
-  Al-Qur'an, matan–syarah, PDF) belum dimanfaatkan.
+- Tabel sumber lain (rawi, Al-Qur'an, matan–syarah, PDF) belum dimanfaatkan.
+- Kategori Syamilah datar. Data sumber hanya memiliki 1 kategori tingkat 1 ("Piss-Ktb")
+  yang induknya tidak dapat ditentukan, sehingga tidak ada hierarki yang bisa
+  dibangun. 61 kategori tanpa kitab disembunyikan dari daftar.
 
 - `maktabah.db-wal` berisi data yang belum digabung ke berkas utama. Ketiga berkas
   harus selalu disalin bersama; `SHAMELA_IMMUTABLE=true` mengabaikan WAL (kategori
@@ -65,7 +67,8 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 - CSP memakai `'unsafe-inline'` untuk skrip.
 - Passkey belum ada; antarmuka hanya bahasa Indonesia (pengaturan bahasa UI belum ada).
 - Rate limit & cache in-process → perlu Valkey bila backend multi-instance.
-- ESLint belum terpasang (registry npm bermasalah saat instalasi); `tsc --noEmit` dipakai.
+- (Selesai 18 Des) ESLint terpasang: `npm run lint` = `tsc --noEmit && eslint .`,
+  0 error/peringatan.
 - `next start` memperingatkan konfigurasi `output: standalone`; produksi memakai
   `node .next/standalone/server.js` (Dockerfile frontend sudah demikian).
 - OCR tidak termasuk (hanya dirancang sebagai pipeline terpisah).

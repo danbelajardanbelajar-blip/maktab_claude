@@ -251,7 +251,7 @@ function Collections() {
             </li>
           ))}
         </ul>
-      ) : <Empty title="Belum ada koleksi pribadi">Tambahkan buku ke koleksi dari halaman detail buku.</Empty>}
+      ) : <Empty title="Belum ada koleksi pribadi">Buat koleksi di atas, atau pakai tombol “Simpan ke koleksi” di halaman kitab.</Empty>}
     </div>
   );
 }

@@ -107,7 +107,7 @@ pub async fn edition_docs(db: &PgPool, edition_id: i64) -> anyhow::Result<Option
                        UNION SELECT c.id, c.parent_id FROM categories c JOIN up ON c.id = up.parent_id
                    ) SELECT DISTINCT id FROM up), '{}') AS category_ids,
                COALESCE(ARRAY(SELECT cb.collection_id FROM collection_books cb JOIN collections co ON co.id = cb.collection_id
-                              WHERE cb.book_id = b.id AND co.owner_id IS NULL), '{}') AS collection_ids,
+                              WHERE cb.book_id = b.id AND cb.source = 0 AND co.owner_id IS NULL), '{}') AS collection_ids,
                COALESCE(ARRAY(SELECT ec.person_id FROM edition_contributors ec WHERE ec.edition_id = e.id AND ec.role = 'muhaqqiq'), '{}') AS muhaqqiq_ids
         FROM editions e JOIN books b ON b.id = e.book_id
         WHERE e.id = $1

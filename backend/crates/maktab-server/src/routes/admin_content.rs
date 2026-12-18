@@ -891,7 +891,7 @@ pub async fn list_simple(State(state): State<AppState>, AuthUser(u): AuthUser, P
     let sql = match kind.as_str() {
         "publishers" => "SELECT to_jsonb(t) || jsonb_build_object('editions', (SELECT count(*) FROM editions e WHERE e.publisher_id = t.id)) FROM publishers t ORDER BY name",
         "tags" => "SELECT to_jsonb(t) || jsonb_build_object('books', (SELECT count(*) FROM book_tags bt WHERE bt.tag_id = t.id)) FROM tags t ORDER BY name",
-        "collections" => "SELECT to_jsonb(t) || jsonb_build_object('book_ids', COALESCE((SELECT jsonb_agg(book_id ORDER BY ord) FROM collection_books cb WHERE cb.collection_id = t.id), '[]')) FROM collections t WHERE owner_id IS NULL ORDER BY sort_order, name",
+        "collections" => "SELECT to_jsonb(t) || jsonb_build_object('book_ids', COALESCE((SELECT jsonb_agg(book_id ORDER BY ord) FROM collection_books cb WHERE cb.collection_id = t.id AND cb.source = 0), '[]')) FROM collections t WHERE owner_id IS NULL ORDER BY sort_order, name",
         "languages" => "SELECT to_jsonb(t) FROM languages t ORDER BY id",
         "madhhabs" => "SELECT to_jsonb(t) FROM madhhabs t ORDER BY id",
         _ => return Err(ApiError::NotFound),
@@ -925,8 +925,8 @@ pub async fn create_simple(State(state): State<AppState>, AuthUser(u): AuthUser,
 
 async fn set_collection_books(state: &AppState, id: i64, books: &[i64]) -> ApiResult<()> {
     let mut tx = state.db.begin().await?;
-    let before: Vec<i64> = sqlx::query_scalar("SELECT book_id FROM collection_books WHERE collection_id = $1").bind(id).fetch_all(&mut *tx).await?;
-    sqlx::query("DELETE FROM collection_books WHERE collection_id = $1").bind(id).execute(&mut *tx).await?;
+    let before: Vec<i64> = sqlx::query_scalar("SELECT book_id FROM collection_books WHERE collection_id = $1 AND source = 0").bind(id).fetch_all(&mut *tx).await?;
+    sqlx::query("DELETE FROM collection_books WHERE collection_id = $1 AND source = 0").bind(id).execute(&mut *tx).await?;
     for (i, b) in books.iter().enumerate() {
         sqlx::query("INSERT INTO collection_books (collection_id, book_id, ord) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING").bind(id).bind(b).bind(i as i32).execute(&mut *tx).await?;
     }

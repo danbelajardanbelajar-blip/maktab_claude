@@ -135,15 +135,16 @@ pub fn list_books(src: &Shamela, q: Option<&str>, category: Option<i64>, author:
         .iter()
         .filter(|b| category.is_none_or(|c| b.category == c))
         .filter(|b| author.is_none_or(|a| b.author == a))
-        .filter(|b| label.as_deref().is_none_or(|l| b.label.contains(l)))
+        .filter(|b| label.as_deref().is_none_or(|l| b.label.contains(l) || b.card_label.contains(l)))
         .collect();
     match sort {
         Some("newest") => items.sort_by(|a, b| b.id.cmp(&a.id)),
         Some("death") => items.sort_by_key(|b| (cat.author(b.author).and_then(|a| a.death_h).unwrap_or(i64::MAX), b.label.clone())),
         _ => {
             if let Some(l) = &label {
-                // Judul yang diawali kata kunci lebih dulu.
-                items.sort_by_key(|b| (!b.label.starts_with(l.as_str()), b.label.clone()));
+                // Urutan: judul diawali kata kunci, judul memuat kata kunci, lalu
+                // cocok hanya di kartu kitab (penerbit, tahqiq, keterangan).
+                items.sort_by_key(|b| (!b.label.starts_with(l.as_str()), !b.label.contains(l.as_str()), b.label.clone()));
             } else {
                 items.sort_by(|a, b| a.label.cmp(&b.label));
             }
@@ -450,10 +451,13 @@ pub fn list_authors(src: &Shamela, q: Option<&str>, sort: Option<&str>, page: i6
         .authors
         .values()
         .filter(|a| !a.books.is_empty() && src.catalog.author(a.id).is_some())
-        .filter(|a| label.as_deref().is_none_or(|l| a.label.contains(l)))
+        .filter(|a| label.as_deref().is_none_or(|l| a.label.contains(l) || a.bio_label.contains(l)))
         .collect();
     if sort == Some("death") {
         items.sort_by_key(|a| (a.death_h.unwrap_or(i64::MAX), a.label.clone()));
+    } else if let Some(l) = &label {
+        // Nama yang cocok lebih dulu, lalu yang hanya cocok di biografi.
+        items.sort_by_key(|a| (!a.label.contains(l.as_str()), a.label.clone()));
     } else {
         items.sort_by(|a, b| a.label.cmp(&b.label));
     }
@@ -482,10 +486,12 @@ pub fn author_detail(src: &Shamela, slug: &str) -> ApiResult<Value> {
 }
 
 pub fn list_categories(src: &Shamela) -> Value {
+    // Kategori tanpa kitab (61 di maktabah.db) tidak ditampilkan.
     json!(src
         .catalog
         .categories
         .iter()
+        .filter(|c| c.books > 0)
         .map(|c| json!({"id": c.id, "parent_id": Value::Null, "slug": c.id.to_string(), "name": c.name, "name_ar": Value::Null, "description": Value::Null, "books": c.books}))
         .collect::<Vec<_>>())
 }

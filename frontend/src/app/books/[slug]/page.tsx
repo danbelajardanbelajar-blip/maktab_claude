@@ -2,6 +2,7 @@ import { BookOpen, FileText, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AddToCollection } from "@/components/add-to-collection";
 import { SearchBox } from "@/components/search-box";
 import { Badge, ButtonLink, Card, Skeleton } from "@/components/ui";
 import { publicApi, serverApi } from "@/lib/server";
@@ -136,13 +137,14 @@ async function BookContent({ params }: { params: Promise<{ slug: string }> }) {
               <p dir="rtl" lang="ar" className="mt-3 whitespace-pre-line text-text">{b.card}</p>
             </details>
           ) : null}
-          {def ? (
-            <div className="mt-6 flex flex-wrap gap-2">
+          <div className="mt-6 flex flex-wrap gap-2">
+            {def ? (
               <ButtonLink variant="primary" size="lg" href={`/books/${encodeURIComponent(b.slug)}/editions/${encodeURIComponent(def.slug)}`}>
                 <BookOpen className="h-4 w-4" /> Mulai membaca
               </ButtonLink>
-            </div>
-          ) : null}
+            ) : null}
+            <AddToCollection bookId={b.id} bookTitle={b.title} />
+          </div>
           <div className="mt-8">
             <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted"><Search className="h-4 w-4" /> Cari dalam buku ini</h2>
             <SearchBox size="md" extraParams={`book=${b.id}`} placeholder="Kata atau frasa di dalam buku ini…" />

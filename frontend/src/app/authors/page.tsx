@@ -39,7 +39,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   return (
     <>
       <form className="mb-6 flex flex-wrap gap-2" action="/authors">
-        <input name="q" defaultValue={first(sp.q)} dir="auto" placeholder="Cari nama…" aria-label="Cari nama pengarang" className={`${inputCls} max-w-sm`} />
+        <input name="q" defaultValue={first(sp.q)} dir="auto" placeholder="Nama atau biografi…" aria-label="Cari nama atau biografi pengarang" className={`${inputCls} max-w-sm`} />
         <select name="sort" defaultValue={first(sp.sort) ?? ""} aria-label="Urutan" className={`${inputCls} w-auto`}>
           <option value="">Nama</option>
           <option value="death">Tahun wafat</option>

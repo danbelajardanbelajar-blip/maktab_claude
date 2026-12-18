@@ -5,7 +5,8 @@ import { Footer, Header } from "@/components/header";
 import { ToastProvider, UserProvider } from "@/components/providers";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+// "optional": tanpa pertukaran font setelah tampil (CLS), font asli dipakai dari cache pada kunjungan berikutnya.
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "optional" });
 const naskh = Noto_Naskh_Arabic({ subsets: ["arabic"], variable: "--font-naskh", display: "swap", weight: ["400", "600"] });
 const amiri = Amiri({ subsets: ["arabic"], variable: "--font-amiri", display: "swap", weight: ["400", "700"], preload: false });
 const scheherazade = Scheherazade_New({ subsets: ["arabic"], variable: "--font-scheherazade", display: "swap", weight: ["400", "700"], preload: false });

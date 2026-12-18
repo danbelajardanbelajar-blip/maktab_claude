@@ -86,6 +86,45 @@ test("aksesibilitas & tanpa luapan horizontal pada 320 px", async ({ page }) => 
   }
 });
 
+test("daftar kitab dapat difilter lewat kartu kitab (penerbit)", async ({ request }) => {
+  const r = await request.get("/api/books?size=5&q=" + encodeURIComponent("دار الكتب العلمية"));
+  const d = await r.json();
+  expect(d.total).toBeGreaterThan(100);
+  const a = await (await request.get("/api/authors?size=5&q=" + encodeURIComponent("الشافعي"))).json();
+  expect(a.total).toBeGreaterThan(0);
+});
+
+test.describe("koleksi pribadi untuk kitab Syamilah", () => {
+  test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
+
+  test("simpan kitab ke koleksi baru, tampil di halaman koleksi, lalu dihapus", async ({ page }) => {
+    await page.goto("/login?next=/books/4552");
+    await page.getByLabel("Email").fill(EMAIL);
+    await page.getByLabel("Kata sandi").fill(PASSWORD);
+    await page.getByRole("button", { name: "Masuk" }).click();
+    await expect(page).toHaveURL(/\/books\/4552$/);
+    const name = `Uji e2e ${Date.now() % 100000}`;
+    await page.getByRole("button", { name: "Simpan ke koleksi" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Nama koleksi baru").fill(name);
+    await dialog.getByRole("button", { name: "Buat koleksi dan simpan" }).click();
+    await expect(dialog.getByRole("button", { name }).first()).toHaveAttribute("aria-pressed", "true");
+
+    const mine = (await (await page.request.get("/api/me/collections?book=4552")).json()) as { id: number; name: string; has_book: boolean }[];
+    const col = mine.find((c) => c.name === name)!;
+    expect(col.has_book).toBe(true);
+    await page.goto(`/collections/${col.id}`);
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await page.getByRole("button", { name: /dari koleksi/ }).first().click();
+    await expect(page.getByText("Koleksi ini masih kosong")).toBeVisible();
+
+    // Bersihkan: hapus koleksi uji (CSRF dari cookie).
+    const csrf = (await page.context().cookies()).find((c) => c.name === "mk_csrf")?.value ?? "";
+    const del = await page.request.delete(`/api/me/collections/${col.id}`, { headers: { "X-CSRF-Token": csrf } });
+    expect(del.ok()).toBeTruthy();
+  });
+});
+
 test.describe("administrator (sumber baca-saja)", () => {
   test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
 
