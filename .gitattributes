@@ -1,0 +1,6 @@
+# Skrip shell harus LF agar berjalan di server Linux
+*.sh text eol=lf
+*.yml text eol=lf
+Caddyfile text eol=lf
+*.env text eol=lf
+.env.example text eol=lf
