@@ -58,6 +58,9 @@ pub struct Fields {
     /// eksak/akhiran/stem/akar dan tanpa salinan teks). Dipakai untuk koleksi
     /// sangat besar yang teksnya dibaca langsung dari sumber.
     pub lean: bool,
+    /// Profil ramping yang diperluas: ikut mengisi field harakat persis,
+    /// bentuk dasar (stem), dan akar kata (tetap tanpa salinan teks).
+    pub extended: bool,
 }
 
 fn text(mode: Analysis, positions: bool) -> TextOptions {
@@ -110,6 +113,7 @@ pub fn build_schema() -> (Schema, Fields) {
         body: b.add_text_field("body", STORED),
         foot: b.add_text_field("foot", STORED),
         lean: false,
+        extended: false,
     };
     (b.build(), f)
 }

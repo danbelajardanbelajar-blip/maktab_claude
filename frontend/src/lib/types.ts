@@ -109,6 +109,8 @@ export interface PageData {
   authors: AuthorRef[];
   contributors: { role: string; name: string }[];
   highlight: { fragments: Fragment[]; count: number; footnotes: Fragment[][]; footnote_count: number } | null;
+  /** Halaman terkait matan ↔ syarah (koleksi Syamilah). */
+  related?: { relation: "sharh" | "matn"; book: { id: number; slug: string; title: string }; page_id: number; seq: number; volume: number; label: string }[];
   user: {
     bookmark_id: number | null;
     highlights: { id: number; quote: string; start: number; end: number; color: string }[];

@@ -350,6 +350,7 @@ pub async fn create_job(State(state): State<AppState>, AuthUser(u): AuthUser, Js
         "index_optimize" => Some("index_optimize".to_owned()),
         "reindex_editions" => None,
         "shamela_index" if state.shamela.is_some() => Some("shamela_index".to_owned()),
+        "shamela_rebuild" if state.shamela.is_some() => Some("shamela_rebuild".to_owned()),
         _ => return Err(ApiError::BadRequest("Jenis pekerjaan tidak dikenal".into())),
     };
     let id = crate::jobs::enqueue(&state, &b.kind, b.payload.clone(), dedupe, Some(u.id)).await?;
@@ -407,6 +408,8 @@ pub async fn index_status(State(state): State<AppState>, AuthUser(u): AuthUser) 
                 "max_rowid": p.max_rowid,
                 "done": p.done,
                 "lean": engine.is_lean(),
+                "extended": engine.is_extended(),
+                "pending": src.index_dir.parent().and_then(crate::shamela::index::read_pending),
             })
         }),
     })))

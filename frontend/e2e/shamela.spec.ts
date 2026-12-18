@@ -74,15 +74,17 @@ test("halaman kitab menampilkan kartu kitab dan edisi Syamilah", async ({ page }
   await expect(page.locator("[data-text-root]")).toBeVisible();
 });
 
-test("aksesibilitas & tanpa luapan horizontal pada 320 px", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  for (const url of ["/", "/search?q=" + encodeURIComponent("بيع العينة"), "/books/4552"]) {
+test("aksesibilitas & tanpa luapan horizontal (320, 768, 1024 px)", async ({ page }) => {
+  test.setTimeout(240_000); // 21 halaman × 3 lebar
+  for (const w of [320, 768, 1024])
+  for (const url of ["/", "/search?q=" + encodeURIComponent("بيع العينة"), "/books/4552", "/quran", "/quran/1", "/narrators", "/narrators/100"]) {
+    await page.setViewportSize({ width: w, height: 800 });
     await page.goto(url);
     await page.waitForLoadState("networkidle");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow, url).toBeLessThanOrEqual(1);
+    expect(overflow, `${url} @${w}`).toBeLessThanOrEqual(1);
     const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-    expect(res.violations.map((v) => `${v.id}: ${v.help}`), url).toEqual([]);
+    expect(res.violations.map((v) => `${v.id}: ${v.help}`), `${url} @${w}`).toEqual([]);
   }
 });
 
@@ -92,6 +94,40 @@ test("daftar kitab dapat difilter lewat kartu kitab (penerbit)", async ({ reques
   expect(d.total).toBeGreaterThan(100);
   const a = await (await request.get("/api/authors?size=5&q=" + encodeURIComponent("الشافعي"))).json();
   expect(a.total).toBeGreaterThan(0);
+});
+
+test("Al-Qur'an: daftar surah, baca surah, cari ayat dengan sorotan", async ({ page }) => {
+  await page.goto("/quran");
+  await expect(page.getByRole("link", { name: /البقرة/ })).toBeVisible();
+  await page.goto("/quran/1");
+  await expect(page.getByRole("heading", { name: /الفاتحة/ })).toBeVisible();
+  await expect(page.locator("#ayah-7")).toBeVisible();
+  await page.goto("/quran?q=" + encodeURIComponent('"الصراط المستقيم"'));
+  await expect(page.getByText(/ayat cocok/)).toBeVisible();
+  await expect(page.locator("mark.hl").first()).toBeVisible();
+  // Harakat persis: tanpa harakat tidak cocok dengan teks berharakat.
+  const r = await page.request.get("/api/quran/search?q=" + encodeURIComponent("الرحمن") + "&mode=exact");
+  expect((await r.json()).total).toBe(0);
+});
+
+test("perawi: cari, saring tingkatan, buka biografi dengan guru & murid", async ({ page }) => {
+  await page.goto("/narrators?q=" + encodeURIComponent("الزهري"));
+  await expect(page.getByText(/perawi$/).first()).toBeVisible();
+  await page.locator("main a[href^='/narrators/']").first().click();
+  await expect(page.getByRole("heading", { name: /Guru/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Murid/ })).toBeVisible();
+  await page.goto("/narrators");
+  await page.getByRole("navigation", { name: "Saring menurut tingkatan" }).getByRole("link").nth(1).click();
+  await expect(page).toHaveURL(/rank=/);
+});
+
+test("pembaca menampilkan tautan matan → syarah", async ({ page, request }) => {
+  const p = await (await request.get("/api/editions/1681/page?seq=9")).json();
+  await page.goto(`/read/${p.id}`);
+  const nav = page.getByRole("navigation", { name: "Halaman terkait matan dan syarah" });
+  await expect(nav).toBeVisible();
+  await nav.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/books\/1673\//);
 });
 
 test.describe("koleksi pribadi untuk kitab Syamilah", () => {

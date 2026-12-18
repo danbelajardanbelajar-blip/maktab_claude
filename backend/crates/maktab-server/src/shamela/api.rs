@@ -336,6 +336,7 @@ pub async fn page_payload(
         .ok_or(ApiError::NotFound)?;
     let b = src.catalog.book(ctx.row.book_id).cloned().ok_or(ApiError::NotFound)?;
     let text = split_page(&ctx.row.nass);
+    let related = related_pages(src, ctx.row.book_id, ctx.row.seq).await?;
 
     let mut highlighted: Option<Value> = None;
     if !sp.q.trim().is_empty() {
@@ -414,7 +415,46 @@ pub async fn page_payload(
         "contributors": card_field(&b.card, &["المحقق", "تحقيق"]).map(|n| vec![json!({"role": "muhaqqiq", "name": n})]).unwrap_or_default(),
         "highlight": highlighted,
         "user": user_data,
+        "related": related,
     }))
+}
+
+/// Halaman terkait lewat pemetaan matan ↔ syarah: syarah dari halaman matan
+/// ini, atau matan dari halaman syarah ini. Kitab di luar katalog dilewati.
+async fn related_pages(src: &Arc<Shamela>, book: i64, seq: i64) -> ApiResult<Vec<Value>> {
+    let ms = &src.matn_sharh;
+    let mut targets: Vec<(&'static str, i64, i64)> = Vec::new();
+    for (b, s) in ms.to_sharh.get(&(book, seq)).into_iter().flatten() {
+        targets.push(("sharh", *b, *s));
+    }
+    for (b, s) in ms.to_matn.get(&(book, seq)).into_iter().flatten() {
+        targets.push(("matn", *b, *s));
+    }
+    targets.retain(|(_, b, _)| src.catalog.book(*b).is_some());
+    targets.dedup();
+    targets.truncate(12);
+    if targets.is_empty() {
+        return Ok(vec![]);
+    }
+    let lookups = targets.clone();
+    let found: Vec<Option<(i64, i64, i64)>> = src
+        .run(move |c| {
+            let mut st = c.prepare_cached("SELECT rowid, part, page FROM pages WHERE book_id = ?1 AND id = ?2")?;
+            lookups
+                .iter()
+                .map(|(_, b, s)| st.query_row([*b, *s], |r| Ok((r.get(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0), r.get::<_, Option<i64>>(2)?.unwrap_or(0)))).optional())
+                .collect()
+        })
+        .await?;
+    Ok(targets
+        .into_iter()
+        .zip(found)
+        .filter_map(|((rel, b, s), f)| {
+            let (rowid, part, page) = f?;
+            let book = src.catalog.book(b)?;
+            Some(json!({"relation": rel, "book": {"id": b, "slug": b.to_string(), "title": book.title}, "page_id": rowid, "seq": s, "volume": part, "label": page.to_string()}))
+        })
+        .collect())
 }
 
 /// Referensi halaman ringkas untuk daftar bookmark/catatan/riwayat.
@@ -507,7 +547,9 @@ pub fn sitemap(src: &Shamela) -> Value {
     json!({
         "books": src.catalog.books.iter().map(|b| json!({"slug": b.id.to_string(), "updated_at": t})).collect::<Vec<_>>(),
         "authors": src.catalog.authors.values().filter(|a| !a.books.is_empty()).map(|a| json!({"slug": a.id.to_string(), "updated_at": t})).collect::<Vec<_>>(),
-        "categories": src.catalog.categories.iter().map(|c| json!({"slug": c.id.to_string(), "updated_at": t})).collect::<Vec<_>>(),
+        "categories": src.catalog.categories.iter().filter(|c| c.books > 0).map(|c| json!({"slug": c.id.to_string(), "updated_at": t})).collect::<Vec<_>>(),
+        "quran": src.extra.surahs.iter().map(|s| s.id).collect::<Vec<_>>(),
+        "narrators": src.extra.narrators.iter().map(|n| n.id).collect::<Vec<_>>(),
     })
 }
 

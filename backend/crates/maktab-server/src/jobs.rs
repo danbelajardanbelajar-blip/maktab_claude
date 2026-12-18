@@ -95,6 +95,10 @@ async fn run_job(ctl: &JobCtl, job: &JobRow) -> anyhow::Result<Value> {
     let st = &ctl.state;
     match job.kind.as_str() {
         "reindex_all" if st.shamela.is_some() => crate::shamela::index::run(st, ctl, true).await,
+        "shamela_rebuild" => {
+            let extended = job.payload.get("extended").and_then(Value::as_bool).unwrap_or(true);
+            crate::shamela::index::rebuild(st, ctl, extended).await
+        }
         "shamela_index" => {
             let reset = job.payload.get("reset").and_then(Value::as_bool).unwrap_or(false);
             crate::shamela::index::run(st, ctl, reset).await

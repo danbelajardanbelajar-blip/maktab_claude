@@ -9,6 +9,7 @@
 //!   dapat dibangun ulang kapan saja (lihat [`index`]).
 
 pub mod api;
+pub mod extra;
 pub mod index;
 
 use anyhow::Context;
@@ -111,6 +112,35 @@ pub struct Book {
     pub card: String,
     /// Kartu kitab + keterangan ternormalisasi (penerbit, tahqiq, dsb.).
     pub card_label: String,
+}
+
+/// Pemetaan halaman matan ↔ syarah (tabel matn_sharh_pages), dua arah.
+#[derive(Default)]
+pub struct MatnSharh {
+    /// (kitab matan, id halaman) → [(kitab syarah, id halaman)]
+    pub to_sharh: HashMap<(i64, i64), Vec<(i64, i64)>>,
+    /// (kitab syarah, id halaman) → [(kitab matan, id halaman)]
+    pub to_matn: HashMap<(i64, i64), Vec<(i64, i64)>>,
+}
+
+fn load_matn_sharh(pool: &Pool) -> anyhow::Result<MatnSharh> {
+    pool.with(|c| {
+        let exists: bool = c
+            .query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'matn_sharh_pages'", [], |r| r.get::<_, i64>(0))
+            .map(|n| n > 0)?;
+        let mut m = MatnSharh::default();
+        if !exists {
+            return Ok(m);
+        }
+        let mut st = c.prepare("SELECT DISTINCT matn, matn_id, sharh, sharh_id FROM matn_sharh_pages")?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let (a, ai, b, bi) = (int_of(r.get(0)?).unwrap_or(0), int_of(r.get(1)?).unwrap_or(0), int_of(r.get(2)?).unwrap_or(0), int_of(r.get(3)?).unwrap_or(0));
+            m.to_sharh.entry((a, ai)).or_default().push((b, bi));
+            m.to_matn.entry((b, bi)).or_default().push((a, ai));
+        }
+        Ok(m)
+    })
 }
 
 pub struct Catalog {
@@ -354,6 +384,9 @@ pub struct Shamela {
     pub catalog: Catalog,
     /// Jumlah halaman per kitab (diisi di latar; kosong sampai selesai).
     pub page_counts: RwLock<HashMap<i64, u32>>,
+    pub matn_sharh: MatnSharh,
+    /// Perawi hadis & Al-Qur'an (dimuat ke memori, berindeks pencarian sendiri).
+    pub extra: extra::Extra,
     /// Jumlah jilid (nilai `part` berbeda) per kitab; diisi di latar.
     pub volume_counts: RwLock<HashMap<i64, u32>>,
     pub index_dir: PathBuf,
@@ -400,6 +433,19 @@ impl Shamela {
             ms = t.elapsed().as_millis() as u64,
             "katalog Syamilah dimuat (baca-saja)"
         );
+        let matn_sharh = load_matn_sharh(&pool).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "pemetaan matan–syarah tidak dimuat");
+            MatnSharh::default()
+        });
+        tracing::info!(pages = matn_sharh.to_sharh.len(), "pemetaan matan–syarah dimuat");
+        let t = std::time::Instant::now();
+        let extra = extra::load(&pool)?;
+        tracing::info!(
+            narrators = extra.narrators.len(),
+            ayahs = extra.ayahs.len(),
+            ms = t.elapsed().as_millis() as u64,
+            "perawi & Al-Qur'an dimuat dan diindeks di memori"
+        );
         let dir = data_dir.join("shamela");
         std::fs::create_dir_all(&dir)?;
         let s = Arc::new(Self {
@@ -407,6 +453,8 @@ impl Shamela {
             pool,
             catalog,
             page_counts: RwLock::new(HashMap::new()),
+            matn_sharh,
+            extra,
             volume_counts: RwLock::new(HashMap::new()),
             index_dir: dir.join("index"),
         });

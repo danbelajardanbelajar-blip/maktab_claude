@@ -117,8 +117,9 @@ impl Builder<'_> {
 /// Muat atau bangun kamus kata terbalik (pencarian akhiran cepat).
 pub async fn refresh_rev_terms(state: &AppState) {
     let Some(src) = state.shamela.clone() else { return };
-    let path = src.index_dir.with_file_name("rev_terms.fst");
+    let _ = src;
     let engine = state.engine();
+    let path = rev_path(&engine.path);
     let t = Instant::now();
     match tokio::task::spawn_blocking(move || engine.ensure_rev_terms(&path)).await {
         Ok(Ok(n)) => {
@@ -165,10 +166,94 @@ pub async fn warm_up(state: &AppState) {
     }
 }
 
-/// Jalankan/lanjutkan pengindeksan. `reset`: hapus indeks dan mulai dari awal.
+/// Berkas kamus kata terbalik milik sebuah direktori indeks.
+pub fn rev_path(index_dir: &std::path::Path) -> std::path::PathBuf {
+    let name = index_dir.file_name().and_then(|n| n.to_str()).unwrap_or("index");
+    index_dir.with_file_name(format!("{name}.rev.fst"))
+}
+
+/// Jalankan/lanjutkan pengindeksan indeks aktif. `reset`: mulai dari awal.
 pub async fn run(state: &AppState, ctl: &JobCtl, reset: bool) -> anyhow::Result<Value> {
+    let r = index_into(state, ctl, state.engine(), reset, true).await?;
+    refresh_rev_terms(state).await;
+    Ok(r)
+}
+
+/// Direktori indeks aktif & yang sedang dibangun (berkas penunjuk di DATA_DIR/shamela).
+pub fn active_dir(base: &std::path::Path) -> std::path::PathBuf {
+    let name = std::fs::read_to_string(base.join("ACTIVE")).ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    base.join(name.unwrap_or_else(|| "index".into()))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Pending {
+    pub dir: String,
+    pub extended: bool,
+}
+
+pub fn read_pending(base: &std::path::Path) -> Option<Pending> {
+    std::fs::read_to_string(base.join("PENDING")).ok().and_then(|t| serde_json::from_str(&t).ok())
+}
+
+/// Bangun indeks baru di direktori terpisah sementara indeks lama tetap
+/// melayani pencarian, lalu tukar secara atomik (tanpa henti layanan).
+/// Dapat dilanjutkan setelah server mati (berkas PENDING + payload commit).
+pub async fn rebuild(state: &AppState, ctl: &JobCtl, extended: bool) -> anyhow::Result<Value> {
     let src = state.shamela.clone().ok_or_else(|| anyhow::anyhow!("SHAMELA_DB tidak dikonfigurasi"))?;
-    let engine = state.engine();
+    let base = src.index_dir.parent().map(|p| p.to_owned()).unwrap_or_default();
+    let pending = match read_pending(&base).filter(|p| p.extended == extended) {
+        Some(p) => p,
+        None => {
+            let p = Pending { dir: format!("index-{}-{}", if extended { "ext" } else { "lean" }, chrono::Utc::now().format("%Y%m%d%H%M%S")), extended };
+            std::fs::write(base.join("PENDING"), serde_json::to_string(&p)?)?;
+            p
+        }
+    };
+    let dir = base.join(&pending.dir);
+    let cfg = state.cfg.clone();
+    let d2 = dir.clone();
+    let target = Arc::new(
+        tokio::task::spawn_blocking(move || {
+            SearchEngine::open_lean(&d2, cfg.shamela_index_heap_mb * 1024 * 1024, cfg.shamela_index_threads, extended)
+        })
+        .await??,
+    );
+    tracing::info!(dir = %dir.display(), extended, "pembangunan indeks baru dimulai/dilanjutkan (indeks lama tetap melayani)");
+    let r = index_into(state, ctl, target.clone(), false, false).await?;
+    // Kamus terbalik & pemanasan sebelum ditukar.
+    let t2 = target.clone();
+    let rp = rev_path(&dir);
+    tokio::task::spawn_blocking(move || {
+        t2.ensure_rev_terms(&rp)?;
+        t2.warm_files()
+    })
+    .await??;
+    let old = state.engine();
+    state.search.store(target);
+    std::fs::write(base.join("ACTIVE"), &pending.dir)?;
+    let _ = std::fs::remove_file(base.join("PENDING"));
+    state.bump_generation();
+    tracing::info!(dir = %dir.display(), "indeks baru aktif");
+    // Indeks lama dihapus bila tidak lagi dipakai; bila berkas masih terkunci
+    // (Windows/mmap), dibersihkan saat server dimulai berikutnya.
+    let old_dir = old.path.clone();
+    drop(old);
+    if old_dir != dir {
+        let _ = std::fs::remove_dir_all(&old_dir);
+        let _ = std::fs::remove_file(rev_path(&old_dir));
+    }
+    Ok(json!({"active": pending.dir, "extended": extended, "index": r}))
+}
+
+/// Isi `engine` dari sumber (lanjut dari payload commit). `live`: engine
+/// sedang melayani pencarian (cache dibersihkan pada setiap commit).
+async fn index_into(state: &AppState, ctl: &JobCtl, engine: Arc<SearchEngine>, reset: bool, live: bool) -> anyhow::Result<Value> {
+    let src = state.shamela.clone().ok_or_else(|| anyhow::anyhow!("SHAMELA_DB tidak dikonfigurasi"))?;
+    let bump = |st: &AppState| {
+        if live {
+            st.bump_generation();
+        }
+    };
     if reset {
         let e = engine.clone();
         tokio::task::spawn_blocking(move || {
@@ -177,7 +262,7 @@ pub async fn run(state: &AppState, ctl: &JobCtl, reset: bool) -> anyhow::Result<
             anyhow::Ok(())
         })
         .await??;
-        state.bump_generation();
+        bump(state);
     }
     let mut prog = read_progress(&engine);
     let s2 = src.clone();
@@ -212,7 +297,7 @@ pub async fn run(state: &AppState, ctl: &JobCtl, reset: bool) -> anyhow::Result<
         if let Err(e) = ctl.checkpoint((prog.last_rowid as f64 / max_rowid.max(1) as f64) as f32, &text).await {
             // Jeda → batal/mati: simpan kemajuan yang sudah ada.
             commit(engine.clone(), prog.clone()).await?;
-            state.bump_generation();
+            bump(state);
             return Err(e);
         }
         let s = src.clone();
@@ -259,25 +344,24 @@ pub async fn run(state: &AppState, ctl: &JobCtl, reset: bool) -> anyhow::Result<
         let limit_hit = max_pages.is_some_and(|m| prog.pages >= m);
         if limit_hit && !finished {
             commit(engine.clone(), prog.clone()).await?;
-            state.bump_generation();
+            bump(state);
             tracing::info!(pages = prog.pages, "batas SHAMELA_INDEX_MAX_PAGES tercapai (mode uji)");
             break;
         }
         if finished {
             prog.done = true;
             commit(engine.clone(), prog.clone()).await?;
-            state.bump_generation();
+            bump(state);
             break;
         }
         if since_commit >= COMMIT_EVERY_PAGES || last_commit.elapsed() >= COMMIT_EVERY {
             commit(engine.clone(), prog.clone()).await?;
-            state.bump_generation();
+            bump(state);
             tracing::info!(pages = prog.pages, rowid = prog.last_rowid, "commit indeks Syamilah");
             since_commit = 0;
             last_commit = Instant::now();
         }
     }
-    refresh_rev_terms(state).await;
     let secs = started.elapsed().as_secs_f64();
     Ok(json!({
         "pages": prog.pages,

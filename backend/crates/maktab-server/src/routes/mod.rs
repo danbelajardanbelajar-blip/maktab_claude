@@ -1,6 +1,7 @@
 pub mod account;
 pub mod admin_content;
 pub mod admin_system;
+pub mod extra;
 pub mod library;
 pub mod search;
 
@@ -50,6 +51,11 @@ pub fn router(state: AppState) -> Router {
         .route("/categories/{slug}", get(lib::category_detail))
         .route("/collections/{slug}", get(lib::collection_detail))
         .route("/sitemap", get(lib::sitemap))
+        .route("/narrators", get(extra::list_narrators))
+        .route("/narrators/{id}", get(extra::narrator_detail))
+        .route("/quran", get(extra::quran_index))
+        .route("/quran/search", get(extra::quran_search))
+        .route("/quran/{surah}", get(extra::quran_surah))
         .route("/files/{id}", get(lib::file));
 
     let auth = Router::new()

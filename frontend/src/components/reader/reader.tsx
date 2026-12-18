@@ -312,6 +312,22 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
                     {[...p.breadcrumb.map((b) => b.title), p.chapter?.title].filter(Boolean).join(" › ")}
                   </nav>
                 ) : null}
+                {p.related?.length ? (
+                  <nav aria-label="Halaman terkait matan dan syarah" className="mb-4 flex flex-wrap items-center gap-2 font-sans text-xs" style={{ color: "var(--r-muted)" }}>
+                    {p.related.map((r) => (
+                      <Link
+                        key={`${r.relation}-${r.page_id}`}
+                        href={`/read/${r.page_id}`}
+                        className="inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 hover:underline"
+                        style={{ borderColor: "var(--r-border)" }}
+                      >
+                        <span style={{ color: "var(--accent)" }}>{r.relation === "sharh" ? "Syarah:" : "Matan:"}</span>
+                        <span dir="auto" className="truncate">{r.book.title}</span>
+                        <span>· {volPrefix(r.volume)}hlm. {r.label}</span>
+                      </Link>
+                    ))}
+                  </nav>
+                ) : null}
                 {p.highlight && idx === 0 ? (
                   <p className="mb-4 text-xs" style={{ color: "var(--r-muted)" }}>
                     {p.highlight.count + p.highlight.footnote_count} kemunculan di halaman ini ·{" "}

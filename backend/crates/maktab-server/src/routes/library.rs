@@ -47,7 +47,10 @@ pub async fn public_settings(State(state): State<AppState>) -> ApiResult<Json<Va
         }
         out["auth"] = json!({"google": state.cfg.google_client_id.is_some(), "registration": out["registration"]["open"]});
         out["source"] = match &state.shamela {
-            Some(_) => json!({"kind": "shamela", "name": "Maktabah Syamilah", "read_only": true, "modes": ["normalized"]}),
+            Some(_) => {
+                let modes: &[&str] = if state.engine().is_extended() { &["exact", "normalized", "stem", "root"] } else { &["normalized"] };
+                json!({"kind": "shamela", "name": "Maktabah Syamilah", "read_only": true, "modes": modes})
+            }
             None => json!({"kind": "postgres", "read_only": false, "modes": ["exact", "normalized", "stem", "root"]}),
         };
         Ok(out)

@@ -8,6 +8,7 @@
 //!   create-admin <email> <nama>               buat Super Administrator (sandi dari env ADMIN_PASSWORD)
 //!   optimize                  gabungkan segmen indeks kecil
 //!   shamela-index [--reset]   bangun/lanjutkan indeks koleksi SHAMELA_DB di latar depan
+//!   shamela-rebuild [--lean]  bangun indeks baru (bawaan: diperluas) lalu jadikan aktif
 
 mod auth;
 mod config;
@@ -112,9 +113,12 @@ async fn main() -> anyhow::Result<()> {
             println!("Super Administrator {email} siap");
             Ok(())
         }
-        "shamela-index" => {
+        "shamela-index" | "shamela-rebuild" => {
             let reset = args.iter().any(|a| a == "--reset");
-            let id = jobs::enqueue(&state, "shamela_index", serde_json::json!({"source": "cli"}), None, None).await?.unwrap_or(0);
+            let rebuild = cmd == "shamela-rebuild";
+            let extended = !args.iter().any(|a| a == "--lean");
+            let kind = if rebuild { "shamela_rebuild" } else { "shamela_index" };
+            let id = jobs::enqueue(&state, kind, serde_json::json!({"source": "cli", "extended": extended}), None, None).await?.unwrap_or(0);
             sqlx::query("UPDATE jobs SET status = 'running', locked_at = now(), locked_by = 'cli' WHERE id = $1").bind(id).execute(&state.db).await?;
             let shutdown = CancellationToken::new();
             let sd = shutdown.clone();
@@ -123,7 +127,7 @@ async fn main() -> anyhow::Result<()> {
                 sd.cancel();
             });
             let ctl = jobs::JobCtl { id, state: state.clone(), shutdown };
-            let r = shamela::index::run(&state, &ctl, reset).await;
+            let r = if rebuild { shamela::index::rebuild(&state, &ctl, extended).await } else { shamela::index::run(&state, &ctl, reset).await };
             let engine = state.engine();
             tokio::task::spawn_blocking(move || engine.finish_merges()).await??;
             match r {
@@ -225,10 +229,30 @@ async fn build_state(cfg: Config, db: sqlx::PgPool) -> anyhow::Result<AppState> 
 /// indeks ramping terpisah di `data/shamela/index`.
 async fn build_shamela_state(cfg: Config, db: sqlx::PgPool, path: &std::path::Path) -> anyhow::Result<AppState> {
     let src = shamela::Shamela::open(path, &cfg.data_dir, cfg.shamela_pool, cfg.shamela_immutable)?;
-    let engine = SearchEngine::open_with(&src.index_dir, cfg.shamela_index_heap_mb * 1024 * 1024, cfg.shamela_index_threads, true)
-        .with_context(|| format!("gagal membuka indeks {}", src.index_dir.display()))?;
+    let base = src.index_dir.parent().map(|p| p.to_owned()).unwrap_or_default();
+    let dir = shamela::index::active_dir(&base);
+    let extended = SearchEngine::read_profile(&dir).as_deref() == Some("lean-ext");
+    let engine = SearchEngine::open_lean(&dir, cfg.shamela_index_heap_mb * 1024 * 1024, cfg.shamela_index_threads, extended)
+        .with_context(|| format!("gagal membuka indeks {}", dir.display()))?;
+    // Bersihkan direktori indeks lama yang tidak aktif dan tidak sedang dibangun.
+    let pending = shamela::index::read_pending(&base).map(|p| p.dir);
+    if let Ok(rd) = std::fs::read_dir(&base) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let is_index = name == "index" || name.starts_with("index-");
+            let keep = e.path() == dir || pending.as_deref() == Some(name.trim_end_matches(".rev.fst"));
+            let rev_of_active = shamela::index::rev_path(&dir).file_name().map(|n| n.to_string_lossy() == name).unwrap_or(false);
+            if is_index && !keep && !rev_of_active {
+                let r = if e.path().is_dir() { std::fs::remove_dir_all(e.path()) } else { std::fs::remove_file(e.path()) };
+                match r {
+                    Ok(()) => tracing::info!(path = %e.path().display(), "indeks lama dihapus"),
+                    Err(err) => tracing::warn!(path = %e.path().display(), error = %err, "gagal menghapus indeks lama"),
+                }
+            }
+        }
+    }
     let prog = shamela::index::read_progress(&engine);
-    tracing::info!(docs = engine.num_docs(), last_rowid = prog.last_rowid, done = prog.done, dir = %src.index_dir.display(), "indeks Syamilah dibuka");
+    tracing::info!(docs = engine.num_docs(), last_rowid = prog.last_rowid, done = prog.done, extended, dir = %dir.display(), "indeks Syamilah dibuka");
     let rate_enabled = cfg.rate_limit_enabled;
     Ok(AppState {
         db,
@@ -269,6 +293,11 @@ async fn serve(state: AppState) -> anyhow::Result<()> {
         tasks.push(tokio::spawn(jobs::run_worker(state.clone(), shutdown.clone(), format!("worker-{}", std::process::id()))));
         if state.shamela.is_none() {
             tasks.push(tokio::spawn(jobs::run_outbox(state.clone(), shutdown.clone())));
+        } else if let Some(p) = state.shamela.as_ref().and_then(|s| shamela::index::read_pending(s.index_dir.parent()?)) {
+            // Lanjutkan pembangunan indeks baru yang terputus.
+            if let Some(id) = jobs::enqueue(&state, "shamela_rebuild", serde_json::json!({"extended": p.extended, "source": "auto"}), Some("shamela_rebuild".into()), None).await? {
+                tracing::info!(job = id, dir = %p.dir, "pembangunan indeks baru dilanjutkan");
+            }
         } else if state.cfg.shamela_auto_index && !shamela::index::read_progress(&state.engine()).done {
             // Lanjutkan pengindeksan yang belum selesai (dedupe: satu pekerjaan aktif).
             if let Some(id) = jobs::enqueue(&state, "shamela_index", serde_json::json!({"source": "auto"}), Some("shamela_index".into()), None).await? {

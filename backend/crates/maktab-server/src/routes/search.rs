@@ -518,7 +518,8 @@ fn is_heavy(node: &Node, within: &[Node], has_rev: bool) -> bool {
     for w in within {
         positive_terms(w, &mut terms);
     }
-    terms.iter().any(|t| t.wildcard == Wildcard::Infix || (t.wildcard == Wildcard::Suffix && !has_rev))
+    // Dengan kamus terbalik, akhiran & infiks cepat; tanpa itu keduanya memindai kamus term.
+    !has_rev && terms.iter().any(|t| matches!(t.wildcard, Wildcard::Infix | Wildcard::Suffix))
 }
 
 fn log_search(state: &AppState, user_id: Option<i64>, p: &SearchParams, body: &Value) {

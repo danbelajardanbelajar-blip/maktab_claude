@@ -14,6 +14,11 @@ const NAV = [
   { href: "/authors", label: "Pengarang" },
   { href: "/advanced", label: "Pencarian lanjutan" },
 ];
+// Tambahan untuk sumber Maktabah Syamilah (data Al-Qur'an & perawi tersedia).
+const NAV_SHAMELA = [
+  { href: "/quran", label: "Al-Qur'an" },
+  { href: "/narrators", label: "Perawi" },
+];
 
 // Tema dibaca dari kelas <html> (diset skrip tema sebelum hidrasi) lewat
 // useSyncExternalStore: server & hidrasi = terang, lalu nilai sebenarnya.
@@ -48,6 +53,9 @@ export function Header() {
   const [menu, setMenu] = useResetOnChange(path, () => false);
   const [userMenu, setUserMenu] = useResetOnChange(path, () => false);
   const name = site.site?.name ?? "MAKTAB";
+  const nav = site.source?.kind === "shamela" ? [...NAV.slice(0, 3), ...NAV_SHAMELA, NAV[3]] : NAV;
+  // Menu panjang (sumber Syamilah) baru muat utuh mulai lebar lg (1024 px).
+  const wide = nav.length > NAV.length;
   const isHome = path === "/";
 
   return (
@@ -64,8 +72,8 @@ export function Header() {
           )}
           <span className="text-[17px]">{name}</span>
         </Link>
-        <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Navigasi utama">
-          {NAV.map((n) => (
+        <nav className={`ml-4 hidden items-center gap-1 ${wide ? "lg:flex" : "md:flex"}`} aria-label="Navigasi utama">
+          {nav.map((n) => (
             <Link
               key={n.href}
               href={n.href}
@@ -77,7 +85,7 @@ export function Header() {
         </nav>
         <div className="ml-auto flex items-center gap-1">
           {!isHome ? (
-            <Link href="/" className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text md:hidden" aria-label="Cari">
+            <Link href="/" className={`rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text ${wide ? "lg:hidden" : "md:hidden"}`} aria-label="Cari">
               <Search className="h-5 w-5" />
             </Link>
           ) : null}
@@ -123,14 +131,14 @@ export function Header() {
               <LogIn className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Masuk</span>
             </Link>
           )}
-          <button onClick={() => setMenu((v) => !v)} className="rounded-lg p-2 text-muted hover:bg-surface-2 md:hidden" aria-label="Menu" aria-expanded={menu}>
+          <button onClick={() => setMenu((v) => !v)} className={`rounded-lg p-2 text-muted hover:bg-surface-2 ${wide ? "lg:hidden" : "md:hidden"}`} aria-label="Menu" aria-expanded={menu}>
             {menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
       {menu ? (
-        <nav className="border-t border-border px-4 py-2 md:hidden" aria-label="Navigasi seluler">
-          {NAV.map((n) => (
+        <nav className={`border-t border-border px-4 py-2 ${wide ? "lg:hidden" : "md:hidden"}`} aria-label="Navigasi seluler">
+          {nav.map((n) => (
             <Link key={n.href} href={n.href} className="block rounded-lg px-3 py-3 text-base text-text hover:bg-surface-2">
               {n.label}
             </Link>

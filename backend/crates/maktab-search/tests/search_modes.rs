@@ -292,6 +292,8 @@ fn lean_profile_searches_and_fills_snippets() {
     assert_eq!(e.search(&req("*يات", SearchOptions::default())).unwrap().total_segments, 1);
     let folds = SearchOptions { folds: LetterFolds { ta_marbuta: true, ..Default::default() }, ..Default::default() };
     assert_eq!(e.search(&req("*لاه", folds)).unwrap().total_segments, 1, "صلاة via ة/ه");
+    // Infiks lewat kamus terbalik: "داخ" ada di dalam "تداخل".
+    assert_eq!(e.search(&req("*داخ*", SearchOptions::default())).unwrap().total_segments, 1);
     assert_eq!(e.ensure_rev_terms(&path).unwrap(), n);
     let _ = std::fs::remove_file(&path);
     // Mode selain Normal ditolak dengan pesan jelas.
@@ -340,4 +342,35 @@ fn letter_folding_keeps_bm25_ranking() {
     assert_eq!(hits.len(), 2);
     assert_eq!(hits[0].seg_id, 2, "dokumen dengan kemunculan terbanyak harus pertama");
     assert!(hits[0].score > hits[1].score);
+}
+
+/// Profil ramping-diperluas: mode harakat persis, stem, dan akar tersedia
+/// tanpa menyimpan salinan teks.
+#[test]
+fn lean_extended_supports_exact_stem_root() {
+    let e = SearchEngine::in_memory_lean_ext().unwrap();
+    let texts = [
+        (1u64, "قَالَ الإِمَامُ: الصَّلَاةُ عِمَادُ الدِّينِ، وَالْمُصَلُّونَ يُصَلُّونَ"),
+        (2u64, "الصلاة بلا حركات في هذا النص، وكتب العلماء كثيرة في المكتبة"),
+    ];
+    let docs: Vec<SegmentDoc> = texts.iter().map(|(id, t)| doc(*id, *id, *id, 1, t)).collect();
+    e.add(&docs).unwrap();
+    e.commit().unwrap();
+    // Harakat persis: hanya teks berharakat yang cocok.
+    let exact = SearchOptions { mode: MatchMode::Exact, ..Default::default() };
+    assert_eq!(segs(&e, "الصَّلَاةُ", exact.clone()), vec![1]);
+    // Normal tetap menemukan keduanya.
+    assert_eq!(segs(&e, "الصلاة", d()), vec![1, 2]);
+    // Stem & akar kini didukung (tidak ditolak).
+    let stem = SearchOptions { mode: MatchMode::Stem, ..Default::default() };
+    assert!(e.search(&req("والصلاة", stem)).is_ok());
+    let root = SearchOptions { mode: MatchMode::Root, ..Default::default() };
+    assert!(!segs(&e, "كتاب", root).is_empty(), "akar كتب: كتب/المكتبة");
+    // Cuplikan tetap diisi dari teks sumber.
+    let r = req("الصَّلَاةُ", exact);
+    let mut res = e.search(&r).unwrap();
+    assert!(res.hits[0].snippet.is_none());
+    let map = texts.iter().map(|(id, t)| (*id, (t.to_string(), String::new()))).collect();
+    e.fill_snippets(&r, &mut res.hits, &map);
+    assert!(res.hits[0].snippet.as_ref().unwrap().fragments.iter().any(|f| f.hl));
 }

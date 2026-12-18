@@ -96,7 +96,7 @@ pub const MAX_SUFFIX_EXPANSIONS: usize = 50_000;
 impl Builder<'_> {
     /// Indeks ramping hanya mendukung mode Normal.
     pub fn check_supported(&self) -> Result<(), BuildError> {
-        if self.fields.lean && self.opts.mode != MatchMode::Normalized {
+        if self.fields.lean && !self.fields.extended && self.opts.mode != MatchMode::Normalized {
             let name = match self.opts.mode {
                 MatchMode::Exact => "Harakat persis",
                 MatchMode::Stem => "Bentuk kata (stem)",
@@ -285,6 +285,14 @@ impl Builder<'_> {
         if t.wildcard == Wildcard::Suffix && self.opts.mode == MatchMode::Normalized && self.opts.whole_word {
             return self.suffix_query(t);
         }
+        // Infiks (*كلم*) dan pencocokan sebagian kata: lewat kamus kata terbalik
+        // di memori (satu FST) daripada regex atas kamus term setiap segmen.
+        let partial = t.wildcard == Wildcard::Infix || (!self.opts.whole_word && t.wildcard == Wildcard::None);
+        if partial && self.opts.mode == MatchMode::Normalized && self.fields.lean {
+            if let Some(q) = self.infix_query(t)? {
+                return Ok(q);
+            }
+        }
         let pats = self.word_patterns(&t.text, &t.wildcard);
         if pats.is_empty() {
             return Err(BuildError::Unsupported(format!("Kata '{}' tidak dapat dicari", t.text)));
@@ -339,6 +347,24 @@ impl Builder<'_> {
         }
         let pattern = format!("{}.*", pieces.concat());
         Ok(Box::new(RegexQuery::from_pattern(&pattern, self.fields.body_rev).map_err(|e| BuildError::Pattern(e.to_string()))?))
+    }
+
+    /// "Mengandung" = mengandung versi terbalik pada kamus terbalik.
+    fn infix_query(&self, t: &TermSpec) -> Result<Option<Box<dyn Query>>, BuildError> {
+        let Some(rev) = self.rev else { return Ok(None) };
+        let parts = analyze_word(&t.text, Analysis::Norm);
+        if parts.len() != 1 {
+            return Ok(None);
+        }
+        let mut pieces = char_pieces(&parts[0], &self.opts.folds);
+        pieces.reverse();
+        let pattern = format!(".*{}.*", pieces.concat());
+        let terms = rev.expand(&pattern, MAX_SUFFIX_EXPANSIONS).map_err(|n| {
+            BuildError::Unsupported(format!("Potongan kata terlalu umum (lebih dari {n} bentuk kata). Tambahkan huruf."))
+        })?;
+        Ok(Some(self.any_field(false, |fl| {
+            Ok(Box::new(TermSetQuery::new(terms.iter().map(|t| Term::from_field_text(fl, t)))) as Box<dyn Query>)
+        })?))
     }
 
     fn words_to_seq(&self, words: &[String]) -> Vec<(usize, Pat)> {

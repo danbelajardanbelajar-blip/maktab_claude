@@ -158,12 +158,30 @@ impl SearchEngine {
         Self::open_with(path, writer_heap, 0, false)
     }
 
+    /// Profil yang tercatat di direktori indeks ("full", "lean", "lean-ext").
+    pub fn read_profile(path: &Path) -> Option<String> {
+        std::fs::read_to_string(path.join("MAKTAB_PROFILE")).ok().map(|s| s.trim().to_owned())
+    }
+
+    /// Buka indeks ramping; `extended` = juga memuat field harakat/stem/akar.
+    pub fn open_lean(path: &Path, writer_heap: usize, writer_threads: usize, extended: bool) -> Result<Self> {
+        let mut e = Self::open_profile(path, writer_heap, writer_threads, if extended { "lean-ext" } else { "lean" })?;
+        e.fields.lean = true;
+        e.fields.extended = extended;
+        Ok(e)
+    }
+
     /// Buka indeks dengan profil tertentu. `lean = true`: indeks ramping
     /// (lihat [`Fields::lean`]); profil disimpan di direktori indeks dan
     /// tidak boleh dicampur.
     pub fn open_with(path: &Path, writer_heap: usize, writer_threads: usize, lean: bool) -> Result<Self> {
+        let mut e = Self::open_profile(path, writer_heap, writer_threads, if lean { "lean" } else { "full" })?;
+        e.fields.lean = lean;
+        Ok(e)
+    }
+
+    fn open_profile(path: &Path, writer_heap: usize, writer_threads: usize, profile: &str) -> Result<Self> {
         std::fs::create_dir_all(path)?;
-        let profile = if lean { "lean" } else { "full" };
         let marker = path.join("MAKTAB_PROFILE");
         if let Ok(existing) = std::fs::read_to_string(&marker) {
             if existing.trim() != profile {
@@ -174,8 +192,7 @@ impl SearchEngine {
                 )));
             }
         }
-        let (schema, mut fields) = build_schema();
-        fields.lean = lean;
+        let (schema, fields) = build_schema();
         let dir = MmapDirectory::open(path).map_err(|e| EngineError::Invalid(e.to_string()))?;
         let index = Index::open_or_create(dir, schema)?;
         register_tokenizers(&index);
@@ -199,6 +216,17 @@ impl SearchEngine {
         let mut e = Self::in_memory()?;
         e.fields.lean = true;
         Ok(e)
+    }
+
+    /// Indeks ramping-diperluas di memori (untuk pengujian).
+    pub fn in_memory_lean_ext() -> Result<Self> {
+        let mut e = Self::in_memory_lean()?;
+        e.fields.extended = true;
+        Ok(e)
+    }
+
+    pub fn is_extended(&self) -> bool {
+        self.fields.extended
     }
 
     /// Muat kamus terbalik dari `path` bila masih cocok dengan isi indeks;
@@ -305,8 +333,16 @@ impl SearchEngine {
         doc.add_text(f.author_sort, &d.author_sort);
         if f.lean {
             doc.add_text(f.body_norm, &d.body);
+            if f.extended {
+                for field in [f.body_exact, f.body_stem, f.body_root] {
+                    doc.add_text(field, &d.body);
+                }
+            }
             if !d.foot.is_empty() {
                 doc.add_text(f.foot_norm, &d.foot);
+                if f.extended {
+                    doc.add_text(f.foot_exact, &d.foot);
+                }
             }
             if !d.headings.is_empty() {
                 doc.add_text(f.head_norm, &d.headings);
