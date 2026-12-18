@@ -2,7 +2,10 @@
 # Restore MAKTAB dari direktori backup. MENIMPA database tujuan.
 #   MODE=docker scripts/restore.sh backups/maktab-YYYYmmdd-HHMMSS
 #   DATABASE_URL=... DATA_DIR=... PG_BIN=... scripts/restore.sh <dir>
-# Setelah restore, indeks dibangun ulang otomatis saat server mulai.
+#
+# Bila backup memuat shamela-index.tar, indeks koleksi Syamilah dipulihkan apa
+# adanya. Bila tidak, indeks dibangun ulang otomatis saat server mulai.
+# Berkas sumber maktabah.db tidak disentuh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=${1:?pemakaian: restore.sh <direktori-backup>}
@@ -12,11 +15,18 @@ if [ "${CONFIRM:-}" != "yes" ]; then
   read -r -p "Ini akan MENIMPA database dan berkas. Ketik 'yes' untuk lanjut: " ans
   [ "$ans" = "yes" ] || { echo "Dibatalkan"; exit 1; }
 fi
+HAS_INDEX=0
+[ -f "$SRC/shamela-index.tar" ] && HAS_INDEX=1
+
 if [ "$MODE" = "docker" ]; then
-  COMPOSE="docker compose -f deploy/docker-compose.yml --env-file deploy/.env"
+  . scripts/lib-compose.sh
+  COMPOSE=$(compose_cmd)
   $COMPOSE stop backend frontend
   $COMPOSE exec -T postgres pg_restore -U maktab -d maktab --clean --if-exists --no-owner < "$SRC/db.dump"
   $COMPOSE run --rm --no-deps -T --entrypoint sh backend -c 'rm -rf /data/files /data/index && tar -C /data -xf -' < "$SRC/files.tar"
+  if [ "$HAS_INDEX" = "1" ]; then
+    $COMPOSE run --rm --no-deps -T --entrypoint sh backend -c 'rm -rf /data/shamela && tar -C /data -xf -' < "$SRC/shamela-index.tar"
+  fi
   $COMPOSE up -d backend frontend
 else
   : "${DATABASE_URL:?set DATABASE_URL}"
@@ -26,5 +36,13 @@ else
   mkdir -p "$DATA_DIR"
   rm -rf "$DATA_DIR/files" "$DATA_DIR/index"
   tar -C "$DATA_DIR" -xf "$SRC/files.tar"
+  if [ "$HAS_INDEX" = "1" ]; then
+    rm -rf "$DATA_DIR/shamela"
+    tar -C "$DATA_DIR" -xf "$SRC/shamela-index.tar"
+  fi
 fi
-echo "Restore selesai. Jalankan/mulai ulang server; indeks akan dibangun ulang otomatis."
+if [ "$HAS_INDEX" = "1" ]; then
+  echo "Restore selesai (termasuk indeks Syamilah). Mulai ulang server."
+else
+  echo "Restore selesai. Mulai ulang server; indeks akan dibangun ulang otomatis."
+fi

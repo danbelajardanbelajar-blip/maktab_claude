@@ -46,6 +46,13 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 - Koleksi pribadi pengguna belum mendukung kitab Syamilah. Tabel sumber lain (rawi,
   Al-Qur'an, matan–syarah, PDF) belum dimanfaatkan.
 
+- `maktabah.db-wal` berisi data yang belum digabung ke berkas utama. Ketiga berkas
+  harus selalu disalin bersama; `SHAMELA_IMMUTABLE=true` mengabaikan WAL (kategori
+  terbaca 78, bukan 139).
+- Konfigurasi Docker untuk koleksi Syamilah (`deploy/docker-compose.shamela.yml`) sudah
+  divalidasi sintaksnya, tetapi belum dijalankan (Docker tidak tersedia di mesin
+  pengembangan).
+
 ## Keterbatasan desain saat ini
 
 - Mode akar kata eksperimental (tanpa kamus morfologi).

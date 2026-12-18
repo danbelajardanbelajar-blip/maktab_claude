@@ -8,8 +8,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PROFILE=${PROFILE:-small}
 VERSION=${MAKTAB_VERSION:-$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)}
-COMPOSE="docker compose -f deploy/docker-compose.yml --env-file deploy/.env --env-file deploy/profiles/$PROFILE.env"
 [ -f deploy/.env ] || { echo "deploy/.env belum ada (salin dari deploy/.env.example)"; exit 1; }
+. scripts/lib-compose.sh
+COMPOSE=$(PROFILE=$PROFILE compose_cmd)
+if shamela_enabled; then
+  dir=$(grep -E '^SHAMELA_HOST_DIR=' deploy/.env | cut -d= -f2-)
+  file=$(grep -E '^SHAMELA_FILE=' deploy/.env | cut -d= -f2-); file=${file:-maktabah.db}
+  [ -f "$dir/$file" ] || { echo "Sumber Syamilah tidak ditemukan: $dir/$file"; exit 1; }
+  echo "Sumber koleksi: $dir/$file (dipasang baca-saja)"
+fi
 if $COMPOSE ps --status running | grep -q postgres; then
   MODE=docker scripts/backup.sh
 fi

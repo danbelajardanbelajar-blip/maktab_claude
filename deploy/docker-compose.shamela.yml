@@ -1,0 +1,31 @@
+# Override: koleksi Maktabah Syamilah (SQLite) sebagai sumber kitab, baca-saja.
+# Dipakai otomatis oleh scripts/deploy.sh, update.sh, backup.sh, restore.sh bila
+# SHAMELA_HOST_DIR diisi di deploy/.env. Manual:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.shamela.yml \
+#     --env-file deploy/.env --env-file deploy/profiles/small.env up -d
+#
+# - Folder berisi maktabah.db dipasang ke /source secara read-only: container
+#   tidak dapat mengubah berkas sumber walaupun ada bug.
+# - Indeks pencarian (±9 GB) disimpan di volume maktab-data (/data/shamela).
+#   Dapat diisi dari indeks yang sudah dibangun (lihat docs/DEPLOYMENT.md §4b)
+#   atau dibangun otomatis di server (±1,5 jam pada 4 inti).
+
+services:
+  backend:
+    environment:
+      SHAMELA_DB: /source/${SHAMELA_FILE:-maktabah.db}
+      SHAMELA_INDEX_THREADS: ${SHAMELA_INDEX_THREADS:-3}
+      SHAMELA_INDEX_HEAP_MB: ${SHAMELA_INDEX_HEAP_MB:-768}
+      SHAMELA_AUTO_INDEX: ${SHAMELA_AUTO_INDEX:-true}
+      # true bila berkas -wal tidak ikut disalin (hanya untuk salinan yang WAL-nya kosong)
+      SHAMELA_IMMUTABLE: ${SHAMELA_IMMUTABLE:-false}
+    volumes:
+      - type: bind
+        source: ${SHAMELA_HOST_DIR:?isi SHAMELA_HOST_DIR (folder di server berisi maktabah.db)}
+        target: /source
+        read_only: true
+    deploy:
+      resources:
+        # Indeks dibaca lewat mmap (page cache ikut dihitung cgroup); pembangunan
+        # kamus kata terbalik butuh ±1 GB. Beri ruang lebih dari profil bawaan.
+        limits: { memory: "${SHAMELA_BACKEND_MEM_LIMIT:-6g}", cpus: "${BACKEND_CPUS:-2}" }

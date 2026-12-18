@@ -224,7 +224,7 @@ async fn build_state(cfg: Config, db: sqlx::PgPool) -> anyhow::Result<AppState> 
 /// Mode sumber Syamilah: koleksi dibaca langsung dari SQLite (baca-saja),
 /// indeks ramping terpisah di `data/shamela/index`.
 async fn build_shamela_state(cfg: Config, db: sqlx::PgPool, path: &std::path::Path) -> anyhow::Result<AppState> {
-    let src = shamela::Shamela::open(path, &cfg.data_dir, cfg.shamela_pool)?;
+    let src = shamela::Shamela::open(path, &cfg.data_dir, cfg.shamela_pool, cfg.shamela_immutable)?;
     let engine = SearchEngine::open_with(&src.index_dir, cfg.shamela_index_heap_mb * 1024 * 1024, cfg.shamela_index_threads, true)
         .with_context(|| format!("gagal membuka indeks {}", src.index_dir.display()))?;
     let prog = shamela::index::read_progress(&engine);

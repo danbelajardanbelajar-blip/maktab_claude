@@ -15,6 +15,15 @@ SHAMELA_AUTO_INDEX=true      # mulai/lanjutkan pengindeksan saat server menyala
 
 - Berkas dibuka dengan URI `file:…?mode=ro`, flag `SQLITE_OPEN_READ_ONLY`, dan
   `PRAGMA query_only = 1`. Kode tidak berisi satu pun perintah tulis ke sumber.
+- Isi berkas sumber tidak pernah diubah. Bukti: `scripts/smoke_shamela.py` memeriksa
+  ukuran dan waktu modifikasi `maktabah.db` sebelum dan sesudah uji.
+- Catatan teknis: `maktabah.db` memakai mode WAL. Saat membaca, SQLite memperbarui
+  berkas indeks memori bersama `maktabah.db-shm`. Ini perilaku normal pembaca SQLite dan
+  tidak menyentuh data. Berkas `maktabah.db-wal` **berisi perubahan yang belum digabung**
+  ke berkas utama (diuji 18 Des: tanpa WAL, tabel `categories` hanya terbaca 78 baris,
+  bukan 139). Karena itu ketiga berkas (`.db`, `-wal`, `-shm`) harus selalu disalin
+  bersama, dan `SHAMELA_IMMUTABLE=true` hanya boleh dipakai pada salinan yang WAL-nya
+  sudah digabung.
 - Teks asli tidak diubah. Untuk tampilan, pemisah baris `\r` diseragamkan menjadi `\n`,
   dan halaman dipisah menjadi badan teks + catatan kaki pada garis `__________`.
   Huruf, harakat, dan tanda baca tetap seperti aslinya.

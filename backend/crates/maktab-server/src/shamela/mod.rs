@@ -26,7 +26,7 @@ pub struct Pool {
     next: AtomicUsize,
 }
 
-fn sqlite_uri(path: &Path) -> String {
+fn sqlite_uri(path: &Path, immutable: bool) -> String {
     let p = path.to_string_lossy().replace('\\', "/");
     let mut out = String::from("file:");
     if !p.starts_with('/') {
@@ -42,12 +42,15 @@ fn sqlite_uri(path: &Path) -> String {
         }
     }
     out.push_str("?mode=ro");
+    if immutable {
+        out.push_str("&immutable=1");
+    }
     out
 }
 
 impl Pool {
-    pub fn open(path: &Path, size: usize) -> anyhow::Result<Self> {
-        let uri = sqlite_uri(path);
+    pub fn open(path: &Path, size: usize, immutable: bool) -> anyhow::Result<Self> {
+        let uri = sqlite_uri(path, immutable);
         let mut conns = Vec::with_capacity(size);
         for _ in 0..size.max(1) {
             let c = Connection::open_with_flags(
@@ -346,10 +349,10 @@ pub struct Shamela {
 }
 
 impl Shamela {
-    pub fn open(path: &Path, data_dir: &Path, pool_size: usize) -> anyhow::Result<Arc<Self>> {
+    pub fn open(path: &Path, data_dir: &Path, pool_size: usize, immutable: bool) -> anyhow::Result<Arc<Self>> {
         let meta = std::fs::metadata(path).with_context(|| format!("SHAMELA_DB tidak ditemukan: {}", path.display()))?;
         let mtime: chrono::DateTime<chrono::Utc> = meta.modified().map(Into::into).unwrap_or_else(|_| chrono::Utc::now());
-        let pool = Pool::open(path, pool_size)?;
+        let pool = Pool::open(path, pool_size, immutable)?;
         let t = std::time::Instant::now();
         let catalog = load_catalog(&pool, mtime)?;
         tracing::info!(
@@ -489,6 +492,7 @@ mod tests {
 
     #[test]
     fn uri_escapes() {
-        assert_eq!(sqlite_uri(Path::new(r"D:\db\my db.db")), "file:/D:/db/my%20db.db?mode=ro");
+        assert_eq!(sqlite_uri(Path::new(r"D:\db\my db.db"), false), "file:/D:/db/my%20db.db?mode=ro");
+        assert_eq!(sqlite_uri(Path::new("/source/maktabah.db"), true), "file:/source/maktabah.db?mode=ro&immutable=1");
     }
 }

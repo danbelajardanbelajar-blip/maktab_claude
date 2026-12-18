@@ -4,6 +4,26 @@ Yang di-backup: **database** (`pg_dump -Fc`) dan **berkas unggahan** (`DATA_DIR/
 Indeks pencarian **tidak** di-backup: setelah restore, backend mendeteksi indeks kosong,
 mereset status indeks, dan membangun ulang seluruh indeks secara otomatis.
 
+### Koleksi Maktabah Syamilah
+
+- `INCLUDE_INDEX=1` ikut menyimpan indeks koleksi (`DATA_DIR/shamela`, ±9 GB). Restore
+  memulihkannya apa adanya, sehingga tidak perlu pengindeksan ulang ±1,5 jam.
+- Tanpa opsi ini, indeks dibangun ulang otomatis setelah restore.
+- `maktabah.db` **tidak** di-backup oleh skrip (53 GB, baca-saja, tidak pernah diubah).
+  `manifest.json` mencatat path, ukuran, dan waktu modifikasinya. Simpan salinan aslinya
+  (beserta `-wal` dan `-shm`) di tempat terpisah.
+
+Uji lokal 18 Desember 2026:
+- Backup dengan indeks: 8,7 GB dalam 111 detik.
+- Restore ke database `maktab_restore_test` dan folder `data-restore`: 105 detik.
+  SHA-256 ketiga arsip cocok.
+- Server pada data hasil restore langsung membuka 13.696.433 dokumen dan memuat kamus
+  terbalik dari disk (59 ms).
+- `smoke_shamela.py` lolos 12/12. Pada percobaan pertama, satu cek waktu akhiran
+  melewati batas (865 ms) karena berkas hasil restore belum ada di cache disk;
+  percobaan kedua 24 ms.
+- Database dan folder uji dihapus sesudahnya.
+
 ## Produksi (Docker)
 
 ```bash

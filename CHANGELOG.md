@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.2 — 2026-12-18
+
+### Ditambahkan
+- `deploy/docker-compose.shamela.yml`: sumber Syamilah dipasang read-only, indeks di
+  volume data, batas memori tersendiri.
+- `scripts/lib-compose.sh`: deploy/update/backup/restore otomatis memakai override
+  Syamilah bila `SHAMELA_HOST_DIR` diisi.
+- Backup `INCLUDE_INDEX=1` (arsip indeks Syamilah); restore memulihkannya. Manifest
+  mencatat identitas berkas sumber.
+- Opsi `SHAMELA_IMMUTABLE` untuk salinan sumber yang WAL-nya sudah digabung.
+
+### Diperbaiki
+- `backend/Dockerfile`: `/data` kini milik pengguna `maktab`. Sebelumnya volume baru
+  dimiliki root, sehingga indeks tidak dapat ditulis di container.
+
 ## 0.2.1 — 2026-12-18
 
 ### Ditambahkan

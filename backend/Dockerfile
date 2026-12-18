@@ -13,7 +13,9 @@ FROM debian:bookworm-slim
 # poppler-utils: import PDF berbasis teks; postgresql-client: backup/restore
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates poppler-utils postgresql-client curl \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --home /app maktab
+    && useradd --system --uid 10001 --home /app maktab \
+    && mkdir -p /data && chown maktab:maktab /data
+# /data harus milik pengguna 'maktab' sebelum VOLUME agar volume baru mewarisi pemiliknya.
 WORKDIR /app
 COPY --from=build /maktab-server /usr/local/bin/maktab-server
 ENV BIND_ADDR=0.0.0.0:8080 DATA_DIR=/data LOG_JSON=true

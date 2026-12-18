@@ -34,6 +34,9 @@ pub struct Config {
     pub shamela_index_heap_mb: usize,
     /// Mulai/lanjutkan pengindeksan otomatis saat server menyala.
     pub shamela_auto_index: bool,
+    /// Buka sumber dengan `immutable=1` (media/mount baca-saja; berkas -wal
+    /// diabaikan, jadi hanya untuk salinan yang WAL-nya sudah kosong).
+    pub shamela_immutable: bool,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -76,6 +79,7 @@ impl Config {
             shamela_index_threads: parse("SHAMELA_INDEX_THREADS", 3),
             shamela_index_heap_mb: parse("SHAMELA_INDEX_HEAP_MB", 768),
             shamela_auto_index: parse("SHAMELA_AUTO_INDEX", true),
+            shamela_immutable: parse("SHAMELA_IMMUTABLE", false),
         })
     }
 
