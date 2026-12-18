@@ -101,7 +101,7 @@ test("Al-Qur'an: daftar surah, baca surah, cari ayat dengan sorotan", async ({ p
   await expect(page.getByRole("link", { name: /البقرة/ })).toBeVisible();
   await page.goto("/quran/1");
   await expect(page.getByRole("heading", { name: /الفاتحة/ })).toBeVisible();
-  await expect(page.locator("#ayah-7")).toBeVisible();
+  await expect(page.locator("main #ayah-7")).toBeVisible();
   await page.goto("/quran?q=" + encodeURIComponent('"الصراط المستقيم"'));
   await expect(page.getByText(/ayat cocok/)).toBeVisible();
   await expect(page.locator("mark.hl").first()).toBeVisible();
