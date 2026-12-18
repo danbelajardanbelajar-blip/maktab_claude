@@ -80,7 +80,12 @@ fn char_pieces(word: &str, folds: &LetterFolds) -> Vec<String> {
 pub struct Builder<'a> {
     pub fields: &'a Fields,
     pub opts: &'a SearchOptions,
+    /// Kamus kata terbalik (indeks ramping) untuk akhiran cepat.
+    pub rev: Option<&'a crate::revterms::RevTerms>,
 }
+
+/// Batas ekspansi akhiran lewat kamus terbalik.
+pub const MAX_SUFFIX_EXPANSIONS: usize = 50_000;
 
 impl Builder<'_> {
     /// Indeks ramping hanya mendukung mode Normal.
@@ -274,7 +279,19 @@ impl Builder<'_> {
         let mut pieces = char_pieces(last, &self.opts.folds);
         pieces.reverse();
         if self.fields.lean {
-            // Tanpa field kata terbalik: pola akhiran langsung pada kamus term.
+            if let Some(rev) = self.rev {
+                // Akhiran = awalan pada kamus terbalik → daftar term asli.
+                let pattern = format!("{}.*", pieces.concat());
+                let terms = rev.expand(&pattern, MAX_SUFFIX_EXPANSIONS).map_err(|n| {
+                    BuildError::Unsupported(format!(
+                        "Akhiran terlalu umum (lebih dari {n} bentuk kata). Tambahkan huruf atau kata lain."
+                    ))
+                })?;
+                return self.any_field(false, |fl| {
+                    Ok(Box::new(TermSetQuery::new(terms.iter().map(|t| Term::from_field_text(fl, t)))) as Box<dyn Query>)
+                });
+            }
+            // Tanpa kamus terbalik: pola akhiran langsung pada kamus term (lambat).
             let pattern = format!(".*{}", char_pieces(last, &self.opts.folds).concat());
             return self.any_field(false, |fl| {
                 Ok(Box::new(RegexQuery::from_pattern(&pattern, fl).map_err(|e| BuildError::Pattern(e.to_string()))?) as Box<dyn Query>)

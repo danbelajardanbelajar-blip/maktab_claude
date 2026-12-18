@@ -63,7 +63,7 @@ fn to_word_m(p: Pat) -> WordM {
 
 impl Highlighter {
     pub fn new(node: &Node, opts: &SearchOptions, fields: &Fields) -> Self {
-        let b = Builder { fields, opts };
+        let b = Builder { fields, opts, rev: None };
         Self { matcher: compile(node, &b, opts), mode: b.analysis() }
     }
 

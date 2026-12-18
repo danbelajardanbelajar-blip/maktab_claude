@@ -134,6 +134,22 @@ pub struct SearchEngine {
     /// Jumlah thread pengindeks (0 = bawaan Tantivy).
     writer_threads: usize,
     pub path: PathBuf,
+    /// Kamus kata terbalik (opsional; lihat [`crate::revterms`]).
+    rev: std::sync::RwLock<Option<std::sync::Arc<crate::revterms::RevTerms>>>,
+}
+
+/// Kunci isi indeks saat ini (hash id segmen) untuk memvalidasi kamus terbalik.
+pub fn segments_key(searcher: &tantivy::Searcher) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut ids: Vec<String> = searcher
+        .segment_readers()
+        .iter()
+        .map(|s| format!("{}:{}", s.segment_id().uuid_string(), s.num_deleted_docs()))
+        .collect();
+    ids.sort();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    ids.hash(&mut h);
+    h.finish()
 }
 
 impl SearchEngine {
@@ -166,7 +182,7 @@ impl SearchEngine {
         let reader = index.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
         std::fs::write(path.join("MAKTAB_SCHEMA_VERSION"), SCHEMA_VERSION.to_string())?;
         std::fs::write(&marker, profile)?;
-        Ok(Self { index, reader, fields, writer: Mutex::new(None), writer_heap, writer_threads, path: path.to_owned() })
+        Ok(Self { index, reader, fields, writer: Mutex::new(None), writer_heap, writer_threads, path: path.to_owned(), rev: Default::default() })
     }
 
     /// Indeks di memori (untuk pengujian).
@@ -175,7 +191,7 @@ impl SearchEngine {
         let index = Index::create_in_ram(schema);
         register_tokenizers(&index);
         let reader = index.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
-        Ok(Self { index, reader, fields, writer: Mutex::new(None), writer_heap: 50_000_000, writer_threads: 0, path: PathBuf::new() })
+        Ok(Self { index, reader, fields, writer: Mutex::new(None), writer_heap: 50_000_000, writer_threads: 0, path: PathBuf::new(), rev: Default::default() })
     }
 
     /// Indeks ramping di memori (untuk pengujian).
@@ -183,6 +199,29 @@ impl SearchEngine {
         let mut e = Self::in_memory()?;
         e.fields.lean = true;
         Ok(e)
+    }
+
+    /// Muat kamus terbalik dari `path` bila masih cocok dengan isi indeks;
+    /// bila tidak, bangun ulang dan simpan. Mengembalikan jumlah term.
+    pub fn ensure_rev_terms(&self, path: &Path) -> Result<usize> {
+        let searcher = self.reader.searcher();
+        let key = segments_key(&searcher);
+        let rev = match crate::revterms::RevTerms::load(path).filter(|r| r.opstamp == key) {
+            Some(r) => r,
+            None => {
+                let r = crate::revterms::RevTerms::build(&searcher, &[self.fields.body_norm, self.fields.foot_norm], key)?;
+                r.save(path)?;
+                r
+            }
+        };
+        let n = rev.len();
+        *self.rev.write().expect("rev lock") = Some(std::sync::Arc::new(rev));
+        Ok(n)
+    }
+
+    pub fn has_rev_terms(&self) -> bool {
+        let key = segments_key(&self.reader.searcher());
+        self.rev.read().expect("rev lock").as_ref().is_some_and(|r| r.opstamp == key)
     }
 
     pub fn is_lean(&self) -> bool {
@@ -394,7 +433,10 @@ impl SearchEngine {
     }
 
     pub fn build_query(&self, req: &SearchRequest) -> Result<Box<dyn Query>> {
-        let b = Builder { fields: &self.fields, opts: &req.options };
+        let rev_guard = self.rev.read().expect("rev lock").clone();
+        let key = segments_key(&self.reader.searcher());
+        let rev = rev_guard.as_deref().filter(|r| r.opstamp == key);
+        let b = Builder { fields: &self.fields, opts: &req.options, rev };
         b.check_supported()?;
         let mut must: Vec<(Occur, Box<dyn Query>)> = vec![(Occur::Must, b.node(&req.query)?)];
         for w in &req.within {

@@ -120,9 +120,11 @@ profil ramping.
 | Laju saat diamati (20 menit pertama, 3 thread) | 2.750–2.900 halaman/detik |
 | Waktu dinding total job | 21.198 detik (5 jam 53 menit), rata-rata 646 halaman/detik |
 
-Rata-rata keseluruhan jauh di bawah laju awal. Penyebabnya belum diselidiki; mungkin
-laptop tidur atau merge segmen besar di akhir proses. Layanan juga ditemukan mati setelah
-job selesai. Perlu diukur ulang di server yang tidak tidur.
+**Penyebab perlambatan sudah terkonfirmasi** dari Windows Event Log (Kernel-Power 42/107/506):
+laptop tidur dari 17 Des 00.00 sampai 04.24 (15.858 detik). Waktu kerja efektifnya
+21.198 − 15.858 = **5.340 detik (±1 jam 29 menit), atau ±2.565 halaman/detik**.
+Setelah itu laptop di-restart pukul 06.41, sehingga layanan mati. Pengindeksan sendiri
+sudah selesai dan ter-commit sebelum restart.
 
 ### Pencarian (tanpa cache, 5 kali per query, p50 dan maksimum)
 
@@ -158,3 +160,39 @@ waktu mesin. Pada indeks penuh 13,7 juta halaman sesudah optimasi: 506 ms.
 - Permintaan pertama setelah server menyala (cache OS dingin) hingga ±1 detik.
 
 Uji beban bersamaan belum dijalankan pada koleksi ini.
+
+### Pembaruan 18 Desember 2026: kamus kata terbalik dan uji beban
+
+**Kamus kata terbalik** (`data/shamela/rev_terms.fst`), dipakai untuk pencarian akhiran:
+- Isi 6.811.491 term unik, file 48 MB.
+- Dibangun sekali dalam 85 detik (memori puncak proses ±1,06 GB).
+- Saat server menyala, cukup dimuat dari disk (50 ms).
+
+`*لاتين` (23.036 hasil):
+
+| Kondisi | Waktu mesin |
+|---|---:|
+| Sebelumnya (regex atas kamus term 352 MB) | 2.488 ms |
+| Kini, cache dingin | 252 ms |
+| Kini, cache hangat | ±60 ms |
+
+**Uji beban** `node bench/loadtest.mjs --scenario mixed --nocache --duration 30`:
+- Campuran: autocomplete, kata, frasa, Boolean/NEAR/awalan, dan metadata.
+- Rate limit dimatikan hanya selama uji.
+- Backend release di laptop yang sama, dengan frontend dan PostgreSQL menyala.
+
+| Konkurensi | Permintaan | RPS | Error | HTTP p50 | HTTP p95 | HTTP p99 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 583 | 19 | 0% | 30 ms | 194 ms | 530 ms |
+| 8 | 3.990 | 132 | 0% | 15 ms | 219 ms | 463 ms |
+| 16 | 5.091 | 160 | 0% | 45 ms | 320 ms | 561 ms |
+| 32 | 4.887 | 161 | 0% | 145 ms | 568 ms | 873 ms |
+
+Throughput jenuh di ±160 permintaan/detik (CPU laptop 4 inti/8 thread). Tidak ada
+permintaan yang ditolak.
+
+**Uji otomatis:**
+- `scripts/smoke_shamela.py`: 12/12 lolos, termasuk bukti bahwa ukuran dan waktu
+  modifikasi `maktabah.db` tidak berubah.
+- Playwright `E2E_SOURCE=shamela`: 8/8 lolos (axe WCAG 2.2 AA dan luapan pada 320 px).
+- Tes Rust lolos, termasuk tes baru untuk kamus terbalik.

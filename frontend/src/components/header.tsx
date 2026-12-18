@@ -113,8 +113,8 @@ export function Header() {
               ) : null}
             </div>
           ) : (
-            <Link href={`/login?next=${encodeURIComponent(path)}`} className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-text hover:bg-surface-2">
-              <LogIn className="h-4 w-4" /> <span className="hidden sm:inline">Masuk</span>
+            <Link href={`/login?next=${encodeURIComponent(path)}`} aria-label="Masuk" className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-text hover:bg-surface-2">
+              <LogIn className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Masuk</span>
             </Link>
           )}
           <button onClick={() => setMenu((v) => !v)} className="rounded-lg p-2 text-muted hover:bg-surface-2 md:hidden" aria-label="Menu" aria-expanded={menu}>

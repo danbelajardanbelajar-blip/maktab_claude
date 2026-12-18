@@ -337,10 +337,23 @@ pub async fn search(
         .map_err(|_| ApiError::Busy)?
         .map_err(|_| ApiError::Busy)?;
     let engine = state.engine();
+    // Query berat (infiks, atau akhiran tanpa kamus terbalik) dibatasi
+    // jumlahnya yang berjalan bersamaan.
+    let heavy_permit = if engine.is_lean() && is_heavy(&node, &within, engine.has_rev_terms()) {
+        Some(
+            tokio::time::timeout(Duration::from_millis(1500), state.heavy_permits.clone().acquire_owned())
+                .await
+                .map_err(|_| ApiError::Busy)?
+                .map_err(|_| ApiError::Busy)?,
+        )
+    } else {
+        None
+    };
     let eng2 = engine.clone();
     let req_copy = req.clone();
     let task = tokio::task::spawn_blocking(move || {
         let _permit = permit;
+        let _heavy = heavy_permit;
         let res = eng2.search(&req)?;
         let dym = if res.total_segments < 3 { eng2.did_you_mean(&req.query).ok().flatten() } else { None };
         Ok::<_, EngineError>((res, dym))
@@ -492,6 +505,16 @@ async fn shamela_enrich(
             }))
         })
         .collect())
+}
+
+fn is_heavy(node: &Node, within: &[Node], has_rev: bool) -> bool {
+    use maktab_search::query::{Wildcard, positive_terms};
+    let mut terms = Vec::new();
+    positive_terms(node, &mut terms);
+    for w in within {
+        positive_terms(w, &mut terms);
+    }
+    terms.iter().any(|t| t.wildcard == Wildcard::Infix || (t.wildcard == Wildcard::Suffix && !has_rev))
 }
 
 fn log_search(state: &AppState, user_id: Option<i64>, p: &SearchParams, body: &Value) {

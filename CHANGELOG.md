@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1 — 2026-12-18
+
+### Ditambahkan
+- Kamus kata terbalik (FST) untuk pencarian akhiran pada indeks ramping: dari ±2,5 detik
+  menjadi ±60–250 ms. Dibangun otomatis bila indeks lengkap, lalu disimpan ke disk.
+- Batas 2 query berat bersamaan (infiks, atau akhiran tanpa kamus).
+- Uji koleksi Syamilah: `scripts/smoke_shamela.py` (termasuk cek berkas sumber tidak
+  berubah) dan `frontend/e2e/shamela.spec.ts` (`E2E_SOURCE=shamela`).
+
+### Diperbaiki
+- Tautan "Masuk" di header kini punya label aksesibel pada layar sempit (temuan axe).
+- Penanda `¬` disembunyikan di pembaca, cuplikan, dan catatan kaki tanpa mengubah offset.
+- Jilid 0 (kitab tanpa nomor jilid) tidak lagi ditampilkan sebagai "Jilid 0".
+
 ## 0.2.0 — 2026-12-16
 
 ### Ditambahkan

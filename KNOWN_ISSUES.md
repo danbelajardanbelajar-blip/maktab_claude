@@ -29,16 +29,20 @@ Dilaporkan secara transparan sesuai prinsip proyek.
   Pencarian tanpa cache untuk kata-kata ini butuh ratusan ms hingga beberapa detik,
   karena jumlah hasil dan faset dihitung persis atas semua kecocokan. Lihat
   BENCHMARK_RESULTS.md.
-- Akhiran (`*كلمة`) memindai kamus term tanpa field kata terbalik: ±0,2 detik pada
-  200 ribu halaman, lebih lambat pada koleksi penuh.
+- Akhiran memakai kamus kata terbalik (±60–250 ms). Akhiran yang terlalu umum (lebih
+  dari 50 ribu bentuk kata) ditolak dengan pesan jelas. **Infiks** (`*كلم*`) tetap
+  memindai kamus term (lambat), sehingga dibatasi 2 query berat bersamaan.
+- Kamus kata terbalik dibangun ulang (±85 detik, memori ±1 GB) setiap kali isi indeks
+  berubah.
 - Jumlah jilid per kitab dihitung saat halaman kitab dibuka (lalu di-cache); statistik
   "Jilid" di beranda tidak ditampilkan.
-- Penanda tautan Syamilah `¬` dan sisa `()` tampil apa adanya di badan teks (teks asli
-  tidak diubah).
+- Penanda tautan Syamilah `¬` disembunyikan di tampilan. Teks asli dan offset seleksi
+  tidak berubah.
 - 14.590 kitab merujuk pengarang yang tidak ada di tabel `authors`; ditampilkan tanpa
   pengarang.
 - Server dimatikan paksa (mis. `stop-maktab.bat`): pengindeksan berlanjut dari commit
-  terakhir, sehingga kerja maksimal ±5 menit diulang.
+  terakhir, sehingga kerja maksimal ±5 menit diulang. Laptop yang tidur juga menghentikan
+  pengindeksan; pada 16–17 Des laptop tidur 4 jam 24 menit.
 - Koleksi pribadi pengguna belum mendukung kitab Syamilah. Tabel sumber lain (rawi,
   Al-Qur'an, matan–syarah, PDF) belum dimanfaatkan.
 

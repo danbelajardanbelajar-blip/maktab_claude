@@ -64,3 +64,15 @@ export function isArabic(s: string | null | undefined): boolean {
   const ar = letters.replace(/[^؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/g, "");
   return ar.length / letters.length > 0.5;
 }
+
+/** "Jilid n · " untuk teks gabungan; kosong untuk kitab tanpa nomor jilid (0). */
+export function volPrefix(n: number | null | undefined, label?: string | null): string {
+  if (label) return `Jilid ${label} · `;
+  return n ? `Jilid ${n} · ` : "";
+}
+
+/** Penanda tautan Syamilah (¬, U+00AC) disembunyikan dari tampilan. Hanya untuk
+ *  teks tampilan yang tidak dipakai menghitung offset (cuplikan, catatan kaki). */
+export function displayText(s: string): string {
+  return s.includes("\u00ac") ? s.replaceAll("\u00ac", "") : s;
+}

@@ -114,6 +114,22 @@ impl Builder<'_> {
     }
 }
 
+/// Muat atau bangun kamus kata terbalik (pencarian akhiran cepat).
+pub async fn refresh_rev_terms(state: &AppState) {
+    let Some(src) = state.shamela.clone() else { return };
+    let path = src.index_dir.with_file_name("rev_terms.fst");
+    let engine = state.engine();
+    let t = Instant::now();
+    match tokio::task::spawn_blocking(move || engine.ensure_rev_terms(&path)).await {
+        Ok(Ok(n)) => {
+            tracing::info!(terms = n, ms = t.elapsed().as_millis() as u64, "kamus kata terbalik siap");
+            state.caches.search.invalidate_all();
+        }
+        Ok(Err(e)) => tracing::error!(error = %e, "gagal membangun kamus kata terbalik"),
+        Err(e) => tracing::error!(error = %e, "gagal membangun kamus kata terbalik"),
+    }
+}
+
 /// Jalankan/lanjutkan pengindeksan. `reset`: hapus indeks dan mulai dari awal.
 pub async fn run(state: &AppState, ctl: &JobCtl, reset: bool) -> anyhow::Result<Value> {
     let src = state.shamela.clone().ok_or_else(|| anyhow::anyhow!("SHAMELA_DB tidak dikonfigurasi"))?;
@@ -226,6 +242,7 @@ pub async fn run(state: &AppState, ctl: &JobCtl, reset: bool) -> anyhow::Result<
             last_commit = Instant::now();
         }
     }
+    refresh_rev_terms(state).await;
     let secs = started.elapsed().as_secs_f64();
     Ok(json!({
         "pages": prog.pages,

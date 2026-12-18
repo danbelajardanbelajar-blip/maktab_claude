@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { type CiteFormat, type CiteSource, CITE_FORMATS, composeCopy, formatCitation } from "@/lib/citation";
-import { isArabic } from "@/lib/search-url";
+import { displayText, isArabic, volPrefix } from "@/lib/search-url";
 import type { PageData, SearchHit, SearchResponse, TocItem } from "@/lib/types";
 import { Frags } from "../frags";
 import { copyText, useToast, useUser } from "../providers";
@@ -265,7 +265,7 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
           <div className="min-w-0 flex-1 px-2">
             <p dir="auto" className="truncate text-sm font-medium">{page.book.title}</p>
             <p className="truncate text-[11px]" style={{ color: "var(--r-muted)" }}>
-              {page.edition.label} · Jilid {page.volume.label ?? page.volume.number} · {page.label ? `hlm. ${page.label}` : `hal. digital ${page.seq}`}
+              {page.edition.label} · {volPrefix(page.volume.number, page.volume.label)}{page.label ? `hlm. ${page.label}` : `hal. digital ${page.seq}`}
               {page.chapter ? ` · ${page.chapter.title}` : ""}
             </p>
           </div>
@@ -305,7 +305,7 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
                 {idx > 0 ? (
                   <div className="my-8 flex items-center gap-3 text-xs" style={{ color: "var(--r-muted)" }}>
                     <span className="h-px flex-1" style={{ background: "var(--r-border)" }} />
-                    Jilid {p.volume.number} · {p.label ? `hlm. ${p.label}` : `hal. digital ${p.seq}`}
+                    {volPrefix(p.volume.number)}{p.label ? `hlm. ${p.label}` : `hal. digital ${p.seq}`}
                     <span className="h-px flex-1" style={{ background: "var(--r-border)" }} />
                   </div>
                 ) : null}
@@ -353,7 +353,7 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
                       {p.footnotes.map((f, i) => (
                         <li key={f.ord} className="flex gap-2">
                           <span style={{ color: "var(--r-muted)" }}>{f.marker ?? `(${f.ord})`}</span>
-                          <span className="whitespace-pre-wrap">{p.highlight?.footnotes[i] ? <Frags fragments={p.highlight.footnotes[i]} /> : f.text}</span>
+                          <span className="whitespace-pre-wrap">{p.highlight?.footnotes[i] ? <Frags fragments={p.highlight.footnotes[i]} /> : displayText(f.text)}</span>
                         </li>
                       ))}
                     </ol>
@@ -451,7 +451,7 @@ function JumpTo({ page, volumes, onGo }: { page: PageData; volumes: Props["volum
       {volumes.length > 1 ? (
         <select value={vol} onChange={(e) => setVol(Number(e.target.value))} aria-label="Jilid" className="h-8 rounded-md border bg-transparent px-1 text-xs" style={{ borderColor: "var(--r-border)" }}>
           {volumes.map((x) => (
-            <option key={x.number} value={x.number}>Jilid {x.number}</option>
+            <option key={x.number} value={x.number}>{x.number ? `Jilid ${x.number}` : "Tanpa nomor jilid"}</option>
           ))}
         </select>
       ) : null}
@@ -543,7 +543,7 @@ function BookSearch({ page, initialQuery, onGo }: { page: PageData; initialQuery
               <li key={h.seg_id}>
                 <button onClick={() => go(h)} className={`w-full rounded-md border p-2 text-start text-sm hover:bg-black/5 ${h.page_id === page.id ? "ring-2 ring-[var(--brand)]" : ""}`} style={{ borderColor: "var(--r-border)" }}>
                   <span className="mb-1 block font-sans text-[11px]" style={{ color: "var(--r-muted)" }}>
-                    {scope === "book" ? `${h.edition.label} · ` : ""}Jilid {h.volume.number} · {h.page.label ? `hlm. ${h.page.label}` : `#${h.page.seq}`}
+                    {scope === "book" ? `${h.edition.label} · ` : ""}{volPrefix(h.volume.number)}{h.page.label ? `hlm. ${h.page.label}` : `#${h.page.seq}`}
                   </span>
                   <span dir="auto" className={`line-clamp-3 ${isArabic(h.snippet?.fragments.map((f) => f.text).join("")) ? "ar-tight" : ""}`}>
                     {h.snippet ? <Frags fragments={h.snippet.fragments} /> : null}

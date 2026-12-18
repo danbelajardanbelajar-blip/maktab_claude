@@ -124,8 +124,12 @@ export function ResultCard({ h, q, sp, view, index }: { h: SearchHit; q: string;
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span title="Edisi">{h.edition.label}</span>
         <span aria-hidden className="text-border-strong">•</span>
-        <span>Jilid {h.volume.label ?? h.volume.number}</span>
-        <span aria-hidden className="text-border-strong">•</span>
+        {h.volume.label || h.volume.number ? (
+          <>
+            <span>Jilid {h.volume.label ?? h.volume.number}</span>
+            <span aria-hidden className="text-border-strong">•</span>
+          </>
+        ) : null}
         <span>{h.page.label ? `hlm. ${h.page.label}` : `halaman digital #${h.page.seq}`}</span>
         {h.chapter ? (
           <>

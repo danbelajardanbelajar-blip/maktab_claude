@@ -75,10 +75,11 @@ export function TextView({
       const a = pts[i];
       const b = pts[i + 1];
       if (a === b) continue;
-      const seg = cps.slice(a, b).join("");
+      const raw = cps.slice(a, b).join("");
+      const seg = withHiddenMarks(raw, a);
       const cover = ranges.filter((r) => r.start <= a && r.end >= b);
       if (!cover.length) {
-        nodes.push(seg);
+        nodes.push(<span key={`t${a}`}>{seg}</span>);
         continue;
       }
       const user = cover.find((r) => r.id !== undefined);
@@ -112,6 +113,16 @@ export function TextView({
       )}
     </div>
   );
+}
+
+/**
+ * Penanda tautan Syamilah (¬) tetap ada di DOM agar offset seleksi (Range.toString)
+ * tetap sesuai teks asli, tetapi disembunyikan secara visual.
+ */
+function withHiddenMarks(seg: string, key: number): React.ReactNode {
+  if (!seg.includes("\u00ac")) return seg;
+  const parts = seg.split("\u00ac");
+  return parts.flatMap((p, i) => (i === 0 ? [p] : [<span key={`m${key}-${i}`} className="hidden" aria-hidden>{"\u00ac"}</span>, p]));
 }
 
 /** Hitung offset code point (dalam teks asli) dari seleksi DOM di dalam root. */

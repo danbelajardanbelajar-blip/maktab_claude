@@ -65,6 +65,24 @@ indeks di `DATA_DIR/shamela/index`. Profil **ramping** dipilih karena ukuran kol
 - CLI: `maktab-server shamela-index [--reset]`.
 - Admin → Indeks pencarian menampilkan kemajuan dan tombol "Bangun ulang dari awal".
 
+### Kamus kata terbalik (pencarian akhiran)
+
+Pencarian akhiran (`*كلمة`) memakai kamus kata terbalik `DATA_DIR/shamela/rev_terms.fst`.
+Kamus ini berisi semua term unik yang dibalik per huruf, disimpan sebagai FST.
+
+- Dibangun otomatis saat server menyala bila indeks sudah lengkap, dan setelah
+  pengindeksan selesai. Kamus usang (isi indeks berubah) dibangun ulang.
+- Akhiran diubah menjadi awalan pada kamus terbalik, lalu diperluas menjadi daftar
+  kata asli.
+- Infiks (`*كلم*`) tetap memindai kamus term dan dibatasi 2 query berat bersamaan.
+
+## Uji
+
+```bash
+python scripts/smoke_shamela.py http://127.0.0.1:8180 D:/db/maktabah.db
+cd frontend && E2E_SOURCE=shamela E2E_BASE_URL=http://127.0.0.1:3180 npx playwright test
+```
+
 ## Data pengguna
 
 Bookmark, catatan, highlight pribadi, dan riwayat baca merujuk `rowid` halaman sumber

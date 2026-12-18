@@ -22,6 +22,9 @@ pub struct AppState {
     pub index_generation: Arc<AtomicU64>,
     /// Backpressure: batas pencarian bersamaan.
     pub search_permits: Arc<Semaphore>,
+    /// Batas query berat (infiks/akhiran tanpa kamus terbalik) agar tidak
+    /// menghabiskan CPU server.
+    pub heavy_permits: Arc<Semaphore>,
     pub caches: Caches,
     pub rate: crate::ratelimit::RateLimiter,
     pub started_at: std::time::Instant,

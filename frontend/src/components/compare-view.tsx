@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { isArabic } from "@/lib/search-url";
+import { isArabic, volPrefix } from "@/lib/search-url";
 import type { PageData } from "@/lib/types";
 import { Alert, inputCls } from "./ui";
 
@@ -84,7 +84,7 @@ function Pane({ id, onChange }: { id: number | null; onChange: (id: number | nul
       {p ? (
         <div className="p-5">
           <p dir="auto" className="mb-1 font-semibold">{p.book.title}</p>
-          <p className="mb-4 text-xs text-muted">{p.edition.label} · Jilid {p.volume.number} · {p.label ? `hlm. ${p.label}` : `#${p.seq}`}</p>
+          <p className="mb-4 text-xs text-muted">{p.edition.label} · {volPrefix(p.volume.number)}{p.label ? `hlm. ${p.label}` : `#${p.seq}`}</p>
           <div dir={isArabic(p.text) ? "rtl" : "ltr"} className={`whitespace-pre-wrap ${isArabic(p.text) ? "ar text-xl" : "leading-relaxed"}`}>{p.text}</div>
         </div>
       ) : (

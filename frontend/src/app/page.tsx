@@ -5,7 +5,7 @@ import { SearchBox } from "@/components/search-box";
 import { BookTile } from "@/components/book-tile";
 import { Skeleton } from "@/components/ui";
 import { serverApi } from "@/lib/server";
-import { fmtNumber, isArabic } from "@/lib/search-url";
+import { fmtNumber, isArabic, volPrefix } from "@/lib/search-url";
 import type { BookCard } from "@/lib/types";
 
 interface Home {
@@ -107,7 +107,7 @@ async function HomeContent() {
                   <li key={r.page_id}>
                     <Link href={`/read/${r.page_id}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3 hover:border-brand">
                       <span dir="auto" className={`truncate ${isArabic(r.title) ? "ar-tight text-lg" : ""}`}>{r.title}</span>
-                      <span className="shrink-0 text-sm text-muted">Jilid {r.volume} · hlm. {r.label ?? `#${r.seq}`}</span>
+                      <span className="shrink-0 text-sm text-muted">{volPrefix(r.volume)}hlm. {r.label ?? `#${r.seq}`}</span>
                     </Link>
                   </li>
                 ))}

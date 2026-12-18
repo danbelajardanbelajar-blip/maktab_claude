@@ -7,6 +7,7 @@ pub mod facets;
 pub mod highlight;
 pub mod options;
 pub mod query;
+pub mod revterms;
 pub mod schema;
 
 pub use engine::{SearchEngine, SearchRequest, SearchResponse, SegmentDoc};

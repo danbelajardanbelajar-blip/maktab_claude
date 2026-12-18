@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { isArabic } from "@/lib/search-url";
+import { isArabic, volPrefix } from "@/lib/search-url";
 import { useToast, useUser } from "./providers";
 import { Button, Empty, PageTitle, Skeleton, inputCls } from "./ui";
 
@@ -32,7 +32,7 @@ function RefLink({ r }: { r: Ref }) {
   return (
     <Link href={`/read/${r.page_id}`} className="text-sm">
       <span dir="auto" className={`font-medium text-brand hover:underline ${isArabic(r.book_title) ? "ar-tight text-base" : ""}`}>{r.book_title}</span>
-      <span className="text-muted"> · {r.edition_label} · Jilid {r.volume} · {r.label ? `hlm. ${r.label}` : `#${r.seq}`}</span>
+      <span className="text-muted"> · {r.edition_label} · {volPrefix(r.volume)}{r.label ? `hlm. ${r.label}` : `#${r.seq}`}</span>
     </Link>
   );
 }

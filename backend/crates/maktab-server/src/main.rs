@@ -178,6 +178,7 @@ async fn build_state(cfg: Config, db: sqlx::PgPool) -> anyhow::Result<AppState> 
     let state = AppState {
         db,
         search_permits: Arc::new(Semaphore::new(cfg.search_concurrency)),
+        heavy_permits: Arc::new(Semaphore::new(2)),
         caches: Caches::new(cfg.cache_search_entries),
         cfg: Arc::new(cfg),
         search: Arc::new(ArcSwap::from_pointee(engine)),
@@ -232,6 +233,7 @@ async fn build_shamela_state(cfg: Config, db: sqlx::PgPool, path: &std::path::Pa
     Ok(AppState {
         db,
         search_permits: Arc::new(Semaphore::new(cfg.search_concurrency)),
+        heavy_permits: Arc::new(Semaphore::new(2)),
         caches: Caches::new(cfg.cache_search_entries),
         cfg: Arc::new(cfg),
         search: Arc::new(ArcSwap::from_pointee(engine)),
@@ -287,6 +289,11 @@ async fn serve(state: AppState) -> anyhow::Result<()> {
                 }
             }
         }));
+    }
+    if state.shamela.is_some() && shamela::index::read_progress(&state.engine()).done {
+        // Kamus kata terbalik untuk akhiran cepat (dimuat dari disk atau dibangun sekali).
+        let st = state.clone();
+        tokio::spawn(async move { shamela::index::refresh_rev_terms(&st).await });
     }
     let addr = state.cfg.bind_addr;
     let app = routes::router(state.clone());

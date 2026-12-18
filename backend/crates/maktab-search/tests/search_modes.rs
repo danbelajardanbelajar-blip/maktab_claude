@@ -282,8 +282,18 @@ fn lean_profile_searches_and_fills_snippets() {
     assert!(sn.fragments.iter().any(|f| f.hl && f.text.contains("تداخل")));
     assert_eq!(res.hits[0].occurrences, 1);
 
-    // Akhiran tanpa field kata terbalik.
+    // Akhiran tanpa field kata terbalik (regex atas kamus term).
     assert_eq!(e.search(&req("*لاتين", SearchOptions::default())).unwrap().total_segments, 1);
+    // Akhiran lewat kamus terbalik: hasil sama, dan kamus dipakai ulang dari disk.
+    let path = std::env::temp_dir().join(format!("maktab-rev-{}.fst", std::process::id()));
+    let n = e.ensure_rev_terms(&path).unwrap();
+    assert!(n > 5 && e.has_rev_terms());
+    assert_eq!(e.search(&req("*لاتين", SearchOptions::default())).unwrap().total_segments, 1);
+    assert_eq!(e.search(&req("*يات", SearchOptions::default())).unwrap().total_segments, 1);
+    let folds = SearchOptions { folds: LetterFolds { ta_marbuta: true, ..Default::default() }, ..Default::default() };
+    assert_eq!(e.search(&req("*لاه", folds)).unwrap().total_segments, 1, "صلاة via ة/ه");
+    assert_eq!(e.ensure_rev_terms(&path).unwrap(), n);
+    let _ = std::fs::remove_file(&path);
     // Mode selain Normal ditolak dengan pesan jelas.
     let exact = SearchOptions { mode: MatchMode::Exact, ..Default::default() };
     assert!(e.search(&req("الصلاة", exact)).is_err());

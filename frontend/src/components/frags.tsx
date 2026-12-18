@@ -1,3 +1,4 @@
+import { displayText } from "@/lib/search-url";
 import type { Fragment, Snippet } from "@/lib/types";
 
 /** Render fragmen teks asli dengan highlight. Teks dirender sebagai teks
@@ -8,10 +9,10 @@ export function Frags({ fragments }: { fragments: Fragment[] }) {
       {fragments.map((f, i) =>
         f.hl ? (
           <mark key={i} className="hl">
-            {f.text}
+            {displayText(f.text)}
           </mark>
         ) : (
-          <span key={i}>{f.text}</span>
+          <span key={i}>{displayText(f.text)}</span>
         ),
       )}
     </>
