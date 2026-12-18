@@ -3,7 +3,8 @@
 import { BookMarked, LayoutDashboard, LogIn, LogOut, Menu, Moon, Search, Sun, User, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+import { useResetOnChange } from "@/lib/hooks";
 import { can } from "@/lib/types";
 import { useUser } from "./providers";
 
@@ -14,12 +15,20 @@ const NAV = [
   { href: "/advanced", label: "Pencarian lanjutan" },
 ];
 
+// Tema dibaca dari kelas <html> (diset skrip tema sebelum hidrasi) lewat
+// useSyncExternalStore: server & hidrasi = terang, lalu nilai sebenarnya.
+function subscribeTheme(cb: () => void) {
+  const mo = new MutationObserver(cb);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => mo.disconnect();
+}
+const themeSnapshot = () => document.documentElement.classList.contains("dark");
+const themeServerSnapshot = () => false;
+
 export function ThemeToggle() {
-  const [dark, setDark] = useState(false);
-  useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
+  const dark = useSyncExternalStore(subscribeTheme, themeSnapshot, themeServerSnapshot);
   function toggle() {
     const next = !dark;
-    setDark(next);
     document.documentElement.classList.toggle("dark", next);
     try {
       localStorage.setItem("mk-theme", next ? "dark" : "light");
@@ -35,13 +44,10 @@ export function ThemeToggle() {
 export function Header() {
   const { me, site, logout, loading } = useUser();
   const path = usePathname();
-  const [menu, setMenu] = useState(false);
-  const [userMenu, setUserMenu] = useState(false);
+  // Menu ditutup setiap kali halaman berpindah.
+  const [menu, setMenu] = useResetOnChange(path, () => false);
+  const [userMenu, setUserMenu] = useResetOnChange(path, () => false);
   const name = site.site?.name ?? "MAKTAB";
-  useEffect(() => {
-    setMenu(false);
-    setUserMenu(false);
-  }, [path]);
   const isHome = path === "/";
 
   return (

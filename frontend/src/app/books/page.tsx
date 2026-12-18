@@ -31,7 +31,10 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   const pages = Math.ceil(d.total / d.size);
   const link = (patch: Record<string, string | null>) => {
     const u = new URLSearchParams(qs);
-    for (const [k, v] of Object.entries(patch)) (v === null ? u.delete(k) : u.set(k, v));
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null) u.delete(k);
+      else u.set(k, v);
+    }
     return `/books?${u}`;
   };
   return (

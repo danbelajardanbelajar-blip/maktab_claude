@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import type { Me } from "@/lib/types";
@@ -45,16 +46,33 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Muat awal: state hanya diubah di callback respons (bukan langsung di effect).
   useEffect(() => {
-    void refresh();
-    api<SiteSettings>("/settings").then(setSite).catch(() => {});
-  }, [refresh]);
+    let alive = true;
+    api<{ user: Me | null; settings?: Record<string, unknown> }>("/auth/me")
+      .then((r) => {
+        if (!alive) return;
+        setMe(r.user);
+        setSettings(r.settings ?? {});
+      })
+      .catch(() => alive && setMe(null))
+      .finally(() => alive && setLoading(false));
+    api<SiteSettings>("/settings")
+      .then((s) => alive && setSite(s))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
+  const router = useRouter();
   const logout = useCallback(async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => {});
     setMe(null);
-    window.location.href = "/";
-  }, []);
+    setSettings({});
+    router.replace("/");
+    router.refresh();
+  }, [router]);
 
   const saveSettings = useCallback(
     (patch: Record<string, unknown>) => {

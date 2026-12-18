@@ -63,6 +63,8 @@ export function AdvancedForm({ categories, initial }: Props) {
   const [preview, setPreview] = useState<{ valid: boolean; canonical?: string; error?: string } | null>(null);
   const set = (k: string, v: string) => setF((x) => ({ ...x, [k]: v }));
   const q = useMemo(() => buildQuery(f), [f]);
+  // Pratinjau validasi hanya relevan bila query tidak kosong (diturunkan saat render).
+  const shownPreview = q ? preview : null;
   const folds = f.fold.split(",").filter(Boolean);
   const toggleFold = (k: string) => set("fold", (folds.includes(k) ? folds.filter((x) => x !== k) : [...folds, k]).join(","));
   const scope = f.scope.split(",").filter(Boolean);
@@ -71,7 +73,7 @@ export function AdvancedForm({ categories, initial }: Props) {
   const toggleLayer = (k: string) => set("layers", (layers.includes(k) ? layers.filter((x) => x !== k) : [...layers, k]).join(","));
 
   useEffect(() => {
-    if (!q) return setPreview(null);
+    if (!q) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       api<{ valid: boolean; canonical?: string; error?: string }>(`/search/validate?q=${encodeURIComponent(q)}`, { signal: ctrl.signal }).then(setPreview).catch(() => {});
@@ -219,16 +221,16 @@ export function AdvancedForm({ categories, initial }: Props) {
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted">Pratinjau query</p>
             <code dir="auto" className="block truncate text-sm">{q || "—"}</code>
-            {preview ? (
-              preview.valid ? (
-                <p className="flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Sintaks valid: <span dir="auto">{preview.canonical}</span></p>
+            {shownPreview ? (
+              shownPreview.valid ? (
+                <p className="flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Sintaks valid: <span dir="auto">{shownPreview.canonical}</span></p>
               ) : (
-                <p className="flex items-center gap-1 text-xs text-danger"><AlertCircle className="h-3.5 w-3.5" /> {preview.error}</p>
+                <p className="flex items-center gap-1 text-xs text-danger"><AlertCircle className="h-3.5 w-3.5" /> {shownPreview.error}</p>
               )
             ) : null}
           </div>
           <Link href="/help/search" className="text-sm text-brand hover:underline">Dokumentasi sintaks</Link>
-          <Button type="submit" variant="primary" size="lg" disabled={!q || preview?.valid === false}>Cari</Button>
+          <Button type="submit" variant="primary" size="lg" disabled={!q || shownPreview?.valid === false}>Cari</Button>
         </div>
       </div>
     </form>

@@ -40,14 +40,45 @@ export const LATIN_FONTS = {
 
 const KEY = "mk-reader";
 
-export function loadReader(remote?: unknown): ReaderSettings {
+// Preferensi pembaca di localStorage dibaca lewat useSyncExternalStore:
+// render server & hidrasi memakai nilai bawaan (snapshot server = null), lalu
+// klien memakai nilai tersimpan tanpa setState di dalam effect.
+const listeners = new Set<() => void>();
+
+export function subscribeReader(cb: () => void): () => void {
+  listeners.add(cb);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY) cb();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(cb);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** Snapshot klien: JSON mentah (string stabil untuk perbandingan). */
+export function readerSnapshot(): string {
+  try {
+    return localStorage.getItem(KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function readerServerSnapshot(): string | null {
+  return null;
+}
+
+/** Gabungkan bawaan, preferensi akun (remote), dan preferensi lokal. */
+export function resolveReader(remote: unknown, localJson: string | null): ReaderSettings {
   let local: Partial<ReaderSettings> = {};
   try {
-    local = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    local = localJson ? JSON.parse(localJson) : {};
   } catch {}
   const r = (remote && typeof remote === "object" ? remote : {}) as Partial<ReaderSettings>;
-  // Tanpa preferensi tersimpan, tema pembaca mengikuti tema aplikasi.
-  const appDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+  // Tanpa preferensi tersimpan, tema pembaca mengikuti tema aplikasi (hanya di klien).
+  const appDark = localJson !== null && typeof document !== "undefined" && document.documentElement.classList.contains("dark");
   const base = { ...DEFAULT_READER, theme: appDark ? "dark" : "light" } as ReaderSettings;
   return { ...base, ...r, ...local };
 }
@@ -56,4 +87,5 @@ export function storeReader(s: ReaderSettings) {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {}
+  listeners.forEach((l) => l());
 }

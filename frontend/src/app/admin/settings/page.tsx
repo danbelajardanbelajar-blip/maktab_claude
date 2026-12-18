@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useResetOnChange } from "@/lib/hooks";
 import { fmtDate, Loading, useApi } from "@/components/admin/shell";
 import { useToast } from "@/components/providers";
 import { Button, Card, Field, PageTitle, inputCls } from "@/components/ui";
@@ -10,17 +10,11 @@ type Settings = { key: string; value: Record<string, unknown>; updated_at: strin
 
 export default function SettingsAdmin() {
   const { data, error, reload } = useApi<Settings>("/admin/settings");
-  const [site, setSite] = useState<Record<string, unknown>>({});
-  const [search, setSearch] = useState<Record<string, unknown>>({});
-  const [reg, setReg] = useState<Record<string, unknown>>({});
+  const get = (d: Settings | null, k: string): Record<string, unknown> => d?.find((s) => s.key === k)?.value ?? {};
+  const [site, setSite] = useResetOnChange(data, (d) => get(d, "site"));
+  const [search, setSearch] = useResetOnChange(data, (d) => get(d, "search"));
+  const [reg, setReg] = useResetOnChange(data, (d) => get(d, "registration"));
   const toast = useToast();
-  useEffect(() => {
-    if (!data) return;
-    const get = (k: string) => data.find((s) => s.key === k)?.value ?? {};
-    setSite(get("site"));
-    setSearch(get("search"));
-    setReg(get("registration"));
-  }, [data]);
   if (!data) return <Loading error={error} />;
   async function put(key: string, value: Record<string, unknown>) {
     try {

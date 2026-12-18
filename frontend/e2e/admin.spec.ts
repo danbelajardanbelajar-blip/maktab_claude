@@ -48,6 +48,36 @@ test.describe("administrator", () => {
       .toBe(0);
   });
 
+  test("draf autosave ditawarkan lewat banner; undo/redo berfungsi", async ({ page }) => {
+    await login(page);
+    await page.goto("/admin/editions/3");
+    await page.getByRole("link", { name: "Edit" }).first().click();
+    await expect(page.getByRole("heading", { name: /Halaman #/ })).toBeVisible();
+    const editor = page.getByLabel("Teks halaman");
+    const original = await editor.inputValue();
+    // Ketik → autosave lokal (debounce 800 ms) → muat ulang halaman.
+    await editor.fill(`${original}\ndraf-uji`);
+    await page.waitForTimeout(1200);
+    await page.reload();
+    const banner = page.getByText("Ditemukan draf yang belum disimpan");
+    await expect(banner).toBeVisible();
+    await expect(editor).toHaveValue(original);
+    await page.getByRole("button", { name: "Pulihkan draf" }).click();
+    await expect(banner).toBeHidden();
+    await expect(editor).toHaveValue(`${original}\ndraf-uji`);
+    // Undo kembali ke teks asli, redo ke draf.
+    await page.getByRole("button", { name: /Urungkan|Undo/ }).first().click();
+    await expect(editor).toHaveValue(original);
+    await page.getByRole("button", { name: /Ulangi|Redo/ }).first().click();
+    await expect(editor).toHaveValue(`${original}\ndraf-uji`);
+    // Buang draf: setelah dimuat ulang tidak ada banner dan teks kembali asli.
+    await page.reload();
+    await page.getByRole("button", { name: "Buang" }).click();
+    await page.reload();
+    await expect(page.getByLabel("Teks halaman")).toHaveValue(original);
+    await expect(page.getByText("Ditemukan draf yang belum disimpan")).toBeHidden();
+  });
+
   test("audit log mencatat perubahan teks", async ({ page }) => {
     await login(page);
     await page.goto("/admin/audit");

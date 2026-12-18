@@ -4,6 +4,7 @@ import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useResetOnChange } from "@/lib/hooks";
 import { fmtBytes, Loading, useApi } from "@/components/admin/shell";
 import { useToast, useUser } from "@/components/providers";
 import { Alert, Badge, Button, Card, Field, PageTitle, inputCls, textareaCls } from "@/components/ui";
@@ -77,15 +78,12 @@ export default function ImportWizard() {
   const { data, error, reload } = useApi<Job>(`/admin/imports/${id}`);
   const { me } = useUser();
   const toast = useToast();
-  const [meta, setMeta] = useState<Meta>({});
-  const [opts, setOpts] = useState<Job["options"]>({});
+  // Formulir diisi ulang setiap kali data pekerjaan dimuat ulang.
+  const [meta, setMeta] = useResetOnChange(data, (x): Meta =>
+    x ? { ...(x.preview?.detected_meta ?? {}), ...Object.fromEntries(Object.entries(x.metadata ?? {}).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length))) } : {},
+  );
+  const [opts, setOpts] = useResetOnChange(data, (x): Job["options"] => x?.options ?? {});
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!data) return;
-    setMeta({ ...(data.preview?.detected_meta ?? {}), ...Object.fromEntries(Object.entries(data.metadata ?? {}).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length))) });
-    setOpts(data.options ?? {});
-  }, [data]);
 
   // Pantau progres saat mengantre/mengimpor.
   useEffect(() => {

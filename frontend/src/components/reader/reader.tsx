@@ -5,15 +5,16 @@ import {
   Maximize, Minimize, Quote, Search, Settings2, StickyNote, Trash2, X,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { type CiteFormat, type CiteSource, CITE_FORMATS, composeCopy, formatCitation } from "@/lib/citation";
 import { displayText, isArabic, volPrefix } from "@/lib/search-url";
 import type { PageData, SearchHit, SearchResponse, TocItem } from "@/lib/types";
 import { Frags } from "../frags";
 import { copyText, useToast, useUser } from "../providers";
-import { ARABIC_FONTS, LATIN_FONTS, loadReader, type ReaderSettings, storeReader, DEFAULT_READER } from "./settings";
+import { ARABIC_FONTS, LATIN_FONTS, type ReaderSettings, storeReader, DEFAULT_READER, subscribeReader, readerSnapshot, readerServerSnapshot, resolveReader } from "./settings";
 import { selectionOffsets, TextView } from "./text-view";
+import { useResetOnChange } from "@/lib/hooks";
 
 type Panel = null | "toc" | "search" | "settings" | "info" | "notes";
 
@@ -37,7 +38,6 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
   const [qs, setQs] = useState(searchQuery);
   const [loading, setLoading] = useState(false);
   const [panel, setPanel] = useState<Panel>(query ? "search" : null);
-  const [rs, setRs] = useState<ReaderSettings>(DEFAULT_READER);
   const [toc, setToc] = useState<TocItem[] | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [showPdf, setShowPdf] = useState(false);
@@ -46,14 +46,12 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
   const rootRef = useRef<HTMLDivElement>(null);
   const loadingMore = useRef(false);
 
-  useEffect(() => setRs(loadReader(remote?.reader)), [remote]);
+  const localReader = useSyncExternalStore(subscribeReader, readerSnapshot, readerServerSnapshot);
+  const rs = useMemo(() => resolveReader(remote?.reader, localReader), [remote, localReader]);
   const updateRs = (patch: Partial<ReaderSettings>) => {
-    setRs((cur) => {
-      const next = { ...cur, ...patch };
-      storeReader(next);
-      saveSettings({ reader: next });
-      return next;
-    });
+    const next = { ...rs, ...patch };
+    storeReader(next);
+    saveSettings({ reader: next });
   };
 
   const textAr = isArabic(page.text.slice(0, 400)) || page.book.direction === "rtl";
@@ -427,9 +425,9 @@ function SelBtn({ children, onClick, label }: { children: React.ReactNode; onCli
 
 function JumpTo({ page, volumes, onGo }: { page: PageData; volumes: Props["volumes"]; onGo: (id: number) => void }) {
   const [v, setV] = useState("");
-  const [vol, setVol] = useState(page.volume.number);
+  // Jilid terpilih mengikuti halaman yang sedang dibuka.
+  const [vol, setVol] = useResetOnChange(page.volume.number, (n) => n);
   const toast = useToast();
-  useEffect(() => setVol(page.volume.number), [page.volume.number]);
   return (
     <form
       className="hidden items-center gap-1 sm:flex"
@@ -489,32 +487,42 @@ function Toc({ toc, current, onGo, volumes }: { toc: TocItem[] | null; current?:
   );
 }
 
+function searchInBook(term: string, filter: string): Promise<SearchResponse> {
+  return api<SearchResponse>(`/search?q=${encodeURIComponent(term)}&${filter}&sort=position&size=100&facets=0`);
+}
+
 function BookSearch({ page, initialQuery, onGo }: { page: PageData; initialQuery?: string; onGo: (id: number, qs: string) => void }) {
   const [q, setQ] = useState(initialQuery ?? "");
   const [res, setRes] = useState<SearchResponse | null>(null);
   const [scope, setScope] = useState<"edition" | "book">("edition");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!initialQuery?.trim());
   const [err, setErr] = useState<string | null>(null);
-  const run = useCallback(
-    async (term: string) => {
-      if (!term.trim()) return;
-      setLoading(true);
-      setErr(null);
-      try {
-        const filter = scope === "edition" ? `edition=${page.edition.id}` : `book=${page.book.id}`;
-        const r = await api<SearchResponse>(`/search?q=${encodeURIComponent(term)}&${filter}&sort=position&size=100&facets=0`);
-        setRes(r);
-      } catch (e) {
-        setErr(errorMessage(e));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [scope, page.edition.id, page.book.id],
-  );
+  const filter = scope === "edition" ? `edition=${page.edition.id}` : `book=${page.book.id}`;
+  // Pencarian atas permintaan pengguna (handler event).
+  const run = async (term: string) => {
+    if (!term.trim()) return;
+    setLoading(true);
+    setErr(null);
+    try {
+      setRes(await searchInBook(term, filter));
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+  // Pencarian awal dari URL; state hanya diubah di callback respons.
   useEffect(() => {
-    if (initialQuery) void run(initialQuery);
-  }, [initialQuery, run]);
+    if (!initialQuery?.trim()) return;
+    let alive = true;
+    searchInBook(initialQuery, filter)
+      .then((r) => alive && setRes(r))
+      .catch((e) => alive && setErr(errorMessage(e)))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [initialQuery, filter]);
   const idx = res?.hits.findIndex((h) => h.page_id === page.id) ?? -1;
   const go = (h: SearchHit) => onGo(h.page_id, `q=${encodeURIComponent(q)}`);
   return (

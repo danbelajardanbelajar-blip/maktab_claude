@@ -3,7 +3,8 @@
 import { Download, ExternalLink, FileUp, ListTree, RefreshCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useResetOnChange } from "@/lib/hooks";
 import { CheckList, PersonPicker, type Opt } from "@/components/admin/pickers";
 import { fmtDate, Loading, useApi } from "@/components/admin/shell";
 import { useToast, useUser } from "@/components/providers";
@@ -69,9 +70,8 @@ export default function AdminBook() {
   const { me } = useUser();
   const toast = useToast();
   const router = useRouter();
-  const [f, setF] = useState<Book | null>(null);
+  const [f, setF] = useResetOnChange(data, (x): Book | null => x);
   const [saving, setSaving] = useState(false);
-  useEffect(() => setF(data), [data]);
   if (!data || !f) return <Loading error={error} />;
   const set = <K extends keyof Book>(k: K, v: Book[K]) => setF({ ...f, [k]: v });
 

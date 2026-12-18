@@ -4,6 +4,7 @@ import { BookOpen, Clock, Hash, Loader2, Search, TrendingUp, User, X } from "luc
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { useResetOnChange } from "@/lib/hooks";
 import { isArabic } from "@/lib/search-url";
 
 interface Suggest {
@@ -51,16 +52,18 @@ export function SearchBox({
   placeholder?: string;
 }) {
   const router = useRouter();
-  const [q, setQ] = useState(initial);
+  // Teks mengikuti query di URL setiap kali URL berubah.
+  const [q, setQ] = useResetOnChange(initial, (x) => x);
   const [open, setOpen] = useState(false);
-  const [data, setData] = useState<Suggest | null>(null);
+  const [fetched, setData] = useState<Suggest | null>(null);
+  // Saran hanya relevan untuk ≥ 2 huruf (diturunkan saat render).
+  const data = q.trim().length >= 2 ? fetched : null;
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const listId = useId();
 
-  useEffect(() => setQ(initial), [initial]);
 
   // Ctrl/Cmd+K memfokuskan kotak pencarian; "/" juga.
   useEffect(() => {
@@ -80,10 +83,7 @@ export function SearchBox({
   // Autocomplete dengan debounce + pembatalan permintaan usang.
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) {
-      setData(null);
-      return;
-    }
+    if (term.length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       setLoading(true);

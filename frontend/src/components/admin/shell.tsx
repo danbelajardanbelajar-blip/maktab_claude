@@ -70,7 +70,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
 export function useApi<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!path);
+  // Muat ulang manual (tombol/aksi): boleh mengubah state secara langsung.
   const reload = useCallback(async () => {
     if (!path) return;
     setLoading(true);
@@ -83,9 +84,22 @@ export function useApi<T>(path: string | null) {
       setLoading(false);
     }
   }, [path]);
+  // Muat otomatis saat path berubah: state hanya diubah di callback respons.
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    if (!path) return;
+    let alive = true;
+    api<T>(path)
+      .then((d) => {
+        if (!alive) return;
+        setData(d);
+        setError(null);
+      })
+      .catch((e) => alive && setError(errorMessage(e)))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [path]);
   return { data, error, loading, reload, setData };
 }
 

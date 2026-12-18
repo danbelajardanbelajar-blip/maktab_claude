@@ -3,7 +3,8 @@
 import { ChevronLeft, ChevronRight, History, Plus, Redo2, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useResetOnChange } from "@/lib/hooks";
 import { fmtDate, Loading, useApi } from "@/components/admin/shell";
 import { useToast } from "@/components/providers";
 import { Alert, Button, Card, Field, PageTitle, inputCls } from "@/components/ui";
@@ -47,72 +48,75 @@ interface Rev {
   length: number;
 }
 
+function toDraft(data: PageRow): Draft {
+  return { text: data.text, footnotes: data.footnotes, label: data.label ?? "", printed_no: data.printed_no?.toString() ?? "", kind: data.kind };
+}
+
+/** Draf autosave untuk revisi yang sama dan berbeda dari isi tersimpan; hanya di browser. */
+function readSavedDraft(key: string, data: PageRow): Draft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null") as { rev: number; draft: Draft } | null;
+    if (saved && saved.rev === data.revision && JSON.stringify(saved.draft) !== JSON.stringify(toDraft(data))) return saved.draft;
+  } catch {}
+  return null;
+}
+
 export default function PageEditor() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
   const { data, error, reload } = useApi<PageRow>(`/admin/pages/${id}`);
   const revs = useApi<Rev[]>(`/admin/pages/${id}/revisions`);
-  const [d, setD] = useState<Draft | null>(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ revision: number; ops: { tag: string; text: string }[] } | null>(null);
   const [tab, setTab] = useState<"edit" | "preview">("edit");
-  const history = useRef<{ stack: Draft[]; idx: number }>({ stack: [], idx: -1 });
   const draftKey = `mk-draft-page-${id}`;
 
-  // Muat data; tawarkan pemulihan draf autosave bila ada.
-  useEffect(() => {
-    if (!data) return;
-    const base: Draft = { text: data.text, footnotes: data.footnotes, label: data.label ?? "", printed_no: data.printed_no?.toString() ?? "", kind: data.kind };
-    let initial = base;
-    try {
-      const saved = JSON.parse(localStorage.getItem(draftKey) ?? "null") as { rev: number; draft: Draft } | null;
-      if (saved && saved.rev === data.revision && JSON.stringify(saved.draft) !== JSON.stringify(base)) {
-        if (window.confirm("Ditemukan draf yang belum disimpan untuk halaman ini. Pulihkan?")) initial = saved.draft;
-        else localStorage.removeItem(draftKey);
-      }
-    } catch {}
-    setD(initial);
-    history.current = { stack: [initial], idx: 0 };
-  }, [data, draftKey]);
+  // Riwayat undo/redo; direset setiap kali data halaman dimuat ulang.
+  const [hist, setHist] = useResetOnChange(data, (x): { stack: Draft[]; idx: number } =>
+    x ? { stack: [toDraft(x)], idx: 0 } : { stack: [], idx: -1 },
+  );
+  const d: Draft | null = hist.stack[hist.idx] ?? null;
+  // Draf autosave yang belum disimpan (ditawarkan lewat banner, bukan dialog).
+  const [savedDraft, setSavedDraft] = useResetOnChange(data, (x) => (x ? readSavedDraft(draftKey, x) : null));
 
-  // Autosave draf lokal (debounce).
+  // Autosave draf lokal (debounce); ditahan selama pengguna belum memutuskan draf lama.
   useEffect(() => {
-    if (!d || !data) return;
+    if (!d || !data || savedDraft) return;
     const t = setTimeout(() => {
       try {
         localStorage.setItem(draftKey, JSON.stringify({ rev: data.revision, draft: d }));
       } catch {}
     }, 800);
     return () => clearTimeout(t);
-  }, [d, data, draftKey]);
+  }, [d, data, draftKey, savedDraft]);
 
-  const update = useCallback((patch: Partial<Draft>) => {
-    setD((cur) => {
-      if (!cur) return cur;
-      const next = { ...cur, ...patch };
-      const h = history.current;
-      h.stack = [...h.stack.slice(0, h.idx + 1), next].slice(-200);
-      h.idx = h.stack.length - 1;
-      return next;
-    });
-  }, []);
+  const update = useCallback(
+    (patch: Partial<Draft>) => {
+      setHist((h) => {
+        const cur = h.stack[h.idx];
+        if (!cur) return h;
+        const stack = [...h.stack.slice(0, h.idx + 1), { ...cur, ...patch }].slice(-200);
+        return { stack, idx: stack.length - 1 };
+      });
+    },
+    [setHist],
+  );
 
-  const undo = () => {
-    const h = history.current;
-    if (h.idx > 0) {
-      h.idx--;
-      setD(h.stack[h.idx]);
-    }
+  const undo = () => setHist((h) => (h.idx > 0 ? { ...h, idx: h.idx - 1 } : h));
+  const redo = () => setHist((h) => (h.idx < h.stack.length - 1 ? { ...h, idx: h.idx + 1 } : h));
+  const restoreDraft = () => {
+    if (savedDraft) update(savedDraft);
+    setSavedDraft(null);
   };
-  const redo = () => {
-    const h = history.current;
-    if (h.idx < h.stack.length - 1) {
-      h.idx++;
-      setD(h.stack[h.idx]);
-    }
+  const discardDraft = () => {
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {}
+    setSavedDraft(null);
   };
 
   const save = useCallback(async () => {
@@ -173,6 +177,13 @@ export default function PageEditor() {
           </>
         }
       />
+      {savedDraft ? (
+        <Alert tone="info">
+          Ditemukan draf yang belum disimpan untuk halaman ini.{" "}
+          <button className="font-medium underline" onClick={restoreDraft}>Pulihkan draf</button>{" · "}
+          <button className="underline" onClick={discardDraft}>Buang</button>
+        </Alert>
+      ) : null}
       {conflict ? <Alert>{conflict} <button className="underline" onClick={() => { localStorage.removeItem(draftKey); void reload(); setConflict(null); }}>Muat versi terbaru</button></Alert> : null}
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         <Card className="p-4">

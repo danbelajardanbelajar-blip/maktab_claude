@@ -32,14 +32,16 @@ export function CompareView() {
 }
 
 function Pane({ id, onChange }: { id: number | null; onChange: (id: number | null) => void }) {
-  const [p, setP] = useState<PageData | null>(null);
+  const [loaded, setP] = useState<PageData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pick, setPick] = useState("");
   const [results, setResults] = useState<{ title: string; slug: string }[]>([]);
   useEffect(() => {
-    if (!id) return setP(null);
+    if (!id) return;
     api<PageData>(`/pages/${id}`).then(setP).catch((e) => setErr(errorMessage(e)));
   }, [id]);
+  // Halaman yang ditampilkan harus sesuai id terpilih (diturunkan saat render).
+  const p = id && loaded?.id === id ? loaded : null;
 
   async function choose(slug: string) {
     try {

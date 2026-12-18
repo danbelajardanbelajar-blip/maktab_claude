@@ -14,8 +14,10 @@ export interface Opt {
 export function PersonPicker({ value, onChange, label }: { value: Opt[]; onChange: (v: Opt[]) => void; label: string }) {
   const [q, setQ] = useState("");
   const [opts, setOpts] = useState<Opt[]>([]);
+  // Hasil hanya ditampilkan untuk kata kunci ≥ 2 huruf (diturunkan saat render).
+  const shownOpts = q.trim().length < 2 ? [] : opts;
   useEffect(() => {
-    if (q.trim().length < 2) return setOpts([]);
+    if (q.trim().length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       api<Opt[]>(`/admin/persons?q=${encodeURIComponent(q)}&size=10`, { signal: ctrl.signal }).then(setOpts).catch(() => {});
@@ -44,7 +46,7 @@ export function PersonPicker({ value, onChange, label }: { value: Opt[]; onChang
         <input value={q} onChange={(e) => setQ(e.target.value)} dir="auto" placeholder={`Tambah ${label.toLowerCase()}…`} aria-label={`Tambah ${label}`} className={inputCls} />
         {q.trim().length >= 2 ? (
           <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-60 overflow-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
-            {opts.filter((o) => !value.some((v) => v.id === o.id)).map((o) => (
+            {shownOpts.filter((o) => !value.some((v) => v.id === o.id)).map((o) => (
               <li key={o.id}>
                 <button type="button" dir="auto" onClick={() => { onChange([...value, { id: o.id, name: o.name }]); setQ(""); }} className="w-full rounded px-2 py-1.5 text-start text-sm hover:bg-surface-2">{o.name}</button>
               </li>
