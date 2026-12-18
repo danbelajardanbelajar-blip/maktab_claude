@@ -137,7 +137,7 @@ test.describe("koleksi pribadi untuk kitab Syamilah", () => {
     await page.goto("/login?next=/books/4552");
     await page.getByLabel("Email").fill(EMAIL);
     await page.getByLabel("Kata sandi").fill(PASSWORD);
-    await page.getByRole("button", { name: "Masuk" }).click();
+    await page.getByRole("button", { name: "Masuk", exact: true }).click();
     await expect(page).toHaveURL(/\/books\/4552$/);
     const name = `Uji e2e ${Date.now() % 100000}`;
     await page.getByRole("button", { name: "Simpan ke koleksi" }).click();
@@ -161,6 +161,45 @@ test.describe("koleksi pribadi untuk kitab Syamilah", () => {
   });
 });
 
+test.describe("passkey (WebAuthn)", () => {
+  test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
+
+  test("daftarkan passkey lalu masuk tanpa kata sandi", async ({ page, request }) => {
+    const settings = await (await request.get("/api/settings")).json();
+    test.skip(!settings.auth?.passkey, "Passkey nonaktif (PUBLIC_BASE_URL harus memakai nama host)");
+    // Authenticator virtual Chrome: kredensial resident + verifikasi pengguna otomatis.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+    });
+
+    await page.goto("/login?next=/me?tab=security");
+    await page.getByLabel("Email").fill(EMAIL);
+    await page.getByLabel("Kata sandi").fill(PASSWORD);
+    await page.getByRole("button", { name: "Masuk", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Passkey" })).toBeVisible();
+    const name = `Uji e2e ${Date.now() % 100000}`;
+    await page.getByLabel("Nama passkey").fill(name);
+    await page.getByRole("button", { name: "Tambah passkey" }).click();
+    await expect(page.getByText(name)).toBeVisible();
+
+    // Keluar (hapus sesi), lalu masuk lagi hanya dengan passkey.
+    const csrf = (await page.context().cookies()).find((c) => c.name === "mk_csrf")?.value ?? "";
+    await page.request.post("/api/auth/logout", { headers: { "X-CSRF-Token": csrf } });
+    await page.context().clearCookies();
+    await page.goto("/login?next=/me?tab=security");
+    await page.getByRole("button", { name: "Masuk dengan passkey" }).click();
+    await expect(page.getByRole("heading", { name: "Passkey" })).toBeVisible();
+    await expect(page.getByText(/terakhir dipakai/)).toBeVisible();
+
+    // Bersihkan: hapus passkey uji.
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: `Hapus passkey ${name}` }).click();
+    await expect(page.getByText(name)).toBeHidden();
+  });
+});
+
 test.describe("administrator (sumber baca-saja)", () => {
   test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
 
@@ -168,7 +207,7 @@ test.describe("administrator (sumber baca-saja)", () => {
     await page.goto("/login?next=/admin/index");
     await page.getByLabel("Email").fill(EMAIL);
     await page.getByLabel("Kata sandi").fill(PASSWORD);
-    await page.getByRole("button", { name: "Masuk" }).click();
+    await page.getByRole("button", { name: "Masuk", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Indeks pencarian" })).toBeVisible();
     await expect(page.getByText(/Sumber: Maktabah Syamilah/)).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Menu administrator" });

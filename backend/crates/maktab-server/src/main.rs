@@ -16,6 +16,7 @@ mod error;
 mod import;
 mod indexer;
 mod jobs;
+mod passkey;
 mod ratelimit;
 mod routes;
 mod shamela;
@@ -176,6 +177,7 @@ async fn build_state(cfg: Config, db: sqlx::PgPool) -> anyhow::Result<AppState> 
     let engine = SearchEngine::open(&dir, cfg.index_writer_heap_mb * 1024 * 1024).with_context(|| format!("gagal membuka indeks {}", dir.display()))?;
     tracing::info!(version, docs = engine.num_docs(), dir = %dir.display(), "indeks pencarian dibuka");
     let rate_enabled = cfg.rate_limit_enabled;
+    let cfg_url = cfg.public_base_url.clone();
     if !rate_enabled {
         tracing::warn!("RATE_LIMIT_ENABLED=false — hanya untuk benchmark, jangan di produksi");
     }
@@ -190,6 +192,7 @@ async fn build_state(cfg: Config, db: sqlx::PgPool) -> anyhow::Result<AppState> 
         index_generation: Arc::new(AtomicU64::new(1)),
         rate: ratelimit::RateLimiter::with_enabled(rate_enabled),
         started_at: std::time::Instant::now(),
+        passkeys: passkey_ctx(&cfg_url),
         shamela: None,
     };
     // Indeks kosong (mis. setelah restore database atau direktori indeks
@@ -254,6 +257,7 @@ async fn build_shamela_state(cfg: Config, db: sqlx::PgPool, path: &std::path::Pa
     let prog = shamela::index::read_progress(&engine);
     tracing::info!(docs = engine.num_docs(), last_rowid = prog.last_rowid, done = prog.done, extended, dir = %dir.display(), "indeks Syamilah dibuka");
     let rate_enabled = cfg.rate_limit_enabled;
+    let cfg_url = cfg.public_base_url.clone();
     Ok(AppState {
         db,
         search_permits: Arc::new(Semaphore::new(cfg.search_concurrency)),
@@ -265,8 +269,17 @@ async fn build_shamela_state(cfg: Config, db: sqlx::PgPool, path: &std::path::Pa
         index_generation: Arc::new(AtomicU64::new(1)),
         rate: ratelimit::RateLimiter::with_enabled(rate_enabled),
         started_at: std::time::Instant::now(),
+        passkeys: passkey_ctx(&cfg_url),
         shamela: Some(src),
     })
+}
+
+fn passkey_ctx(public_base_url: &str) -> Option<Arc<passkey::PasskeyCtx>> {
+    let ctx = passkey::build(public_base_url);
+    if ctx.is_none() {
+        tracing::warn!(url = public_base_url, "passkey nonaktif: PUBLIC_BASE_URL harus memakai nama host (mis. localhost), bukan alamat IP");
+    }
+    ctx
 }
 
 async fn bootstrap_admin(state: &AppState) -> anyhow::Result<()> {

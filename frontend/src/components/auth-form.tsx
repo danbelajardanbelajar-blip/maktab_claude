@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/api";
+import { loginWithPasskey, passkeysSupported } from "@/lib/webauthn";
 import { useUser } from "./providers";
 import { Alert, Button, Card, Field, inputCls } from "./ui";
 
@@ -18,6 +19,22 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [busy, setBusy] = useState(false);
   const next = params.get("next");
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+
+  async function passkey() {
+    setErr(null);
+    setBusy(true);
+    try {
+      await loginWithPasskey();
+      await refresh();
+      router.push(safeNext);
+      router.refresh();
+    } catch (e) {
+      // Dibatalkan pengguna (NotAllowedError) tidak perlu ditampilkan sebagai galat teknis.
+      setErr(e instanceof DOMException && e.name === "NotAllowedError" ? "Login passkey dibatalkan atau tidak ada passkey untuk situs ini." : errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -69,6 +86,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             {mode === "login" ? "Masuk" : "Daftar"}
           </Button>
         </form>
+        {mode === "login" && site.auth?.passkey ? (
+          <Button type="button" className="mt-3 w-full" onClick={() => void passkey()} disabled={busy || !passkeysSupported()}>
+            Masuk dengan passkey
+          </Button>
+        ) : null}
         {site.auth?.google ? (
           <a href="/api/auth/google/start" className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-border-strong text-sm font-medium hover:bg-surface-2">
             Lanjutkan dengan Google

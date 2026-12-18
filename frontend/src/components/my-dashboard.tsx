@@ -1,11 +1,13 @@
 "use client";
 
-import { Bookmark, Clock, FolderHeart, Highlighter, Search, StickyNote, Trash2 } from "lucide-react";
+import { Bookmark, Clock, FolderHeart, Highlighter, KeyRound, Search, StickyNote, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
+import { fmtDate } from "./admin/shell";
 import { isArabic, volPrefix } from "@/lib/search-url";
+import { passkeysSupported, registerPasskey } from "@/lib/webauthn";
 import { useToast, useUser } from "./providers";
 import { Button, Empty, PageTitle, Skeleton, inputCls } from "./ui";
 
@@ -26,6 +28,7 @@ const TABS = [
   { id: "history", label: "Riwayat", icon: Clock },
   { id: "saved", label: "Pencarian tersimpan", icon: Search },
   { id: "collections", label: "Koleksi pribadi", icon: FolderHeart },
+  { id: "security", label: "Keamanan", icon: KeyRound },
 ] as const;
 
 function RefLink({ r }: { r: Ref }) {
@@ -68,6 +71,7 @@ export function MyDashboard() {
       {tab === "history" ? <History /> : null}
       {tab === "saved" ? <Saved /> : null}
       {tab === "collections" ? <Collections /> : null}
+      {tab === "security" ? <Security /> : null}
     </div>
   );
 }
@@ -253,5 +257,60 @@ function Collections() {
         </ul>
       ) : <Empty title="Belum ada koleksi pribadi">Buat koleksi di atas, atau pakai tombol “Simpan ke koleksi” di halaman kitab.</Empty>}
     </div>
+  );
+}
+
+function Security() {
+  const { data, reload } = useList<{ enabled: boolean; items: { id: number; name: string; created_at: string; last_used_at: string | null }[] }>("/me/passkeys");
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!data) return <Skeleton className="h-32" />;
+  return (
+    <section className="space-y-4" aria-labelledby="passkey-title">
+      <div>
+        <h2 id="passkey-title" className="font-semibold">Passkey</h2>
+        <p className="text-sm text-muted">Masuk tanpa kata sandi memakai sidik jari, wajah, PIN perangkat, atau kunci keamanan.</p>
+      </div>
+      {!data.enabled ? (
+        <p className="rounded-lg border border-border bg-surface-2 px-4 py-3 text-sm text-muted">Passkey belum aktif di server ini (alamat situs harus berupa nama host, bukan alamat IP).</p>
+      ) : (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              await registerPasskey(name.trim() || "Passkey");
+              setName("");
+              toast("Passkey ditambahkan");
+              reload();
+            } catch (err) {
+              toast(err instanceof DOMException && err.name === "NotAllowedError" ? "Pendaftaran passkey dibatalkan" : errorMessage(err), "error");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama perangkat, mis. Laptop kantor" aria-label="Nama passkey" className={`${inputCls} w-full min-w-0 sm:max-w-sm`} />
+          <Button type="submit" variant="primary" loading={busy} disabled={!passkeysSupported()}>Tambah passkey</Button>
+        </form>
+      )}
+      {data.items.length ? (
+        <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+          {data.items.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{p.name}</span>
+                <span className="block text-xs text-muted">Dibuat {fmtDate(p.created_at)} · {p.last_used_at ? `terakhir dipakai ${fmtDate(p.last_used_at)}` : "belum pernah dipakai"}</span>
+              </span>
+              <button onClick={() => del(`/me/passkeys/${p.id}`, reload, toast)} className="rounded p-1.5 text-muted hover:text-danger" aria-label={`Hapus passkey ${p.name}`}><Trash2 className="h-4 w-4" /></button>
+            </li>
+          ))}
+        </ul>
+      ) : data.enabled ? (
+        <Empty title="Belum ada passkey">Tambahkan passkey untuk masuk lebih cepat dan aman.</Empty>
+      ) : null}
+    </section>
   );
 }

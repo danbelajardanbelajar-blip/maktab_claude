@@ -11,7 +11,7 @@ import type { Me } from "@/lib/types";
 
 export interface SiteSettings {
   site?: { name?: string; tagline?: string; logo_url?: string | null; footer?: string | null };
-  auth?: { google?: boolean; registration?: boolean };
+  auth?: { google?: boolean; registration?: boolean; passkey?: boolean };
   /** Sumber koleksi: PostgreSQL (dapat diedit) atau basis data eksternal baca-saja. */
   source?: { kind: string; name?: string; read_only?: boolean; modes?: string[] };
 }

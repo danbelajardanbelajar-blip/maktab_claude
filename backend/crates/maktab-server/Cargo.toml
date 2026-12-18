@@ -42,4 +42,5 @@ tower-http = { version = "0.7.1", features = ["cors", "compression-full", "trace
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
+webauthn-rs = { version = "0.6.3", features = ["conditional-ui"] }
 zip = "9.9.0"

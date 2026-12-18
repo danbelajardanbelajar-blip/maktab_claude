@@ -45,7 +45,7 @@ pub async fn public_settings(State(state): State<AppState>) -> ApiResult<Json<Va
         for (k, v) in rows {
             out[k] = v;
         }
-        out["auth"] = json!({"google": state.cfg.google_client_id.is_some(), "registration": out["registration"]["open"]});
+        out["auth"] = json!({"google": state.cfg.google_client_id.is_some(), "registration": out["registration"]["open"], "passkey": state.passkeys.is_some()});
         out["source"] = match &state.shamela {
             Some(_) => {
                 let modes: &[&str] = if state.engine().is_extended() { &["exact", "normalized", "stem", "root"] } else { &["normalized"] };

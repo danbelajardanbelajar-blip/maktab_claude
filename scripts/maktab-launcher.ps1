@@ -27,7 +27,10 @@ $ApiPort = 8180; if ($env:MAKTAB_API_PORT) { $ApiPort = [int]$env:MAKTAB_API_POR
 $WebPort = 3180; if ($env:MAKTAB_WEB_PORT) { $WebPort = [int]$env:MAKTAB_WEB_PORT }
 $PgPort = 54329
 $ApiUrl = "http://127.0.0.1:$ApiPort"
-$WebUrl = "http://127.0.0.1:$WebPort"
+# Alamat situs memakai nama host "localhost" (wajib untuk passkey/WebAuthn);
+# server tetap hanya mendengarkan di 127.0.0.1. Pemeriksaan kesiapan memakai IP.
+$WebUrl = "http://localhost:$WebPort"
+$WebProbe = "http://127.0.0.1:$WebPort"
 
 # Jalankan program eksternal tanpa menganggap keluaran stderr sebagai kegagalan.
 function Invoke-Native([scriptblock]$block) {
@@ -215,7 +218,7 @@ function Invoke-Start {
             $nextBin = Join-Path $Frontend 'node_modules\next\dist\bin\next'
             $w = Start-Hidden $node.Source @("`"$nextBin`"", 'dev', '-p', "$WebPort", '-H', '127.0.0.1') $Frontend 'frontend'
             Write-Info "mode dev: kompilasi halaman pertama bisa 10-60 detik"
-            Wait-Http "$WebUrl/" 300 $w.Proc $w.Log
+            Wait-Http "$WebProbe/" 300 $w.Proc $w.Log
         } else {
             $next = Join-Path $Frontend '.next'
             $buildId = Join-Path $next 'BUILD_ID'
@@ -248,7 +251,7 @@ function Invoke-Start {
             $env:HOSTNAME = '127.0.0.1'
             $env:NODE_ENV = 'production'
             $w = Start-Hidden $node.Source @("`"$server`"") $standalone 'frontend'
-            Wait-Http "$WebUrl/" 90 $w.Proc $w.Log
+            Wait-Http "$WebProbe/" 90 $w.Proc $w.Log
         }
         Write-Ok "siap"
     }

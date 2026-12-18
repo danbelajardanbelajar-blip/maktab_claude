@@ -64,7 +64,9 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/logout", post(acc::logout))
         .route("/auth/me", get(acc::me))
         .route("/auth/google/start", get(acc::google_start))
-        .route("/auth/google/callback", get(acc::google_callback));
+        .route("/auth/google/callback", get(acc::google_callback))
+        .route("/auth/passkey/login/start", post(crate::passkey::login_start))
+        .route("/auth/passkey/login/finish", post(crate::passkey::login_finish));
 
     let me = Router::new()
         .route("/me/bookmarks", get(acc::list_bookmarks).post(acc::add_bookmark))
@@ -82,7 +84,11 @@ pub fn router(state: AppState) -> Router {
         .route("/me/collections", get(acc::my_collections).post(acc::create_collection))
         .route("/me/collections/{id}", delete(acc::delete_collection))
         .route("/me/collections/{id}/books", post(acc::collection_add_book))
-        .route("/me/collections/{id}/books/{book}", delete(acc::collection_remove_book));
+        .route("/me/collections/{id}/books/{book}", delete(acc::collection_remove_book))
+        .route("/me/passkeys", get(crate::passkey::list))
+        .route("/me/passkeys/register/start", post(crate::passkey::register_start))
+        .route("/me/passkeys/register/finish", post(crate::passkey::register_finish))
+        .route("/me/passkeys/{id}", delete(crate::passkey::delete));
 
     let admin = Router::new()
         .route("/admin/dashboard", get(asy::dashboard))

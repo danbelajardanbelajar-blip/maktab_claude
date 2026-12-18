@@ -7,7 +7,7 @@ async function login(page: Page) {
   await page.goto("/login?next=/admin");
   await page.getByLabel("Email").fill(EMAIL);
   await page.getByLabel("Kata sandi").fill(PASSWORD);
-  await page.getByRole("button", { name: "Masuk" }).click();
+  await page.getByRole("button", { name: "Masuk", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await expect(page).toHaveURL(/\/admin$/);
 }

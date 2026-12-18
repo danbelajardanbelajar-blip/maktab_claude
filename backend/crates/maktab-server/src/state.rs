@@ -28,6 +28,8 @@ pub struct AppState {
     pub caches: Caches,
     pub rate: crate::ratelimit::RateLimiter,
     pub started_at: std::time::Instant,
+    /// Passkey/WebAuthn (None bila PUBLIC_BASE_URL bukan nama host yang valid).
+    pub passkeys: Option<Arc<crate::passkey::PasskeyCtx>>,
     /// Sumber koleksi eksternal baca-saja (bila `SHAMELA_DB` diisi).
     pub shamela: Option<Arc<crate::shamela::Shamela>>,
 }
