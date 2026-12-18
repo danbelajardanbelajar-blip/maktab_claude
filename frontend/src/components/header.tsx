@@ -57,6 +57,9 @@ export function Header() {
   // Menu panjang (sumber Syamilah) baru muat utuh mulai lebar lg (1024 px).
   const wide = nav.length > NAV.length;
   const isHome = path === "/";
+  // Halaman baca memakai bilah pembaca sendiri (mode imersif).
+  const reading = /^\/books\/[^/]+\/editions\/[^/]+\/volume\/[^/]+\/page\//.test(path);
+  if (reading) return null;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-bg/90 backdrop-blur supports-[backdrop-filter]:bg-bg/75">

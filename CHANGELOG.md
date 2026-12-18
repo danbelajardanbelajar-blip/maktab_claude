@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.1 — 2026-12-19
+
+### Ditambahkan (pembaca modern)
+- Mode imersif: header situs disembunyikan di halaman baca, bilah alat auto-hide saat
+  menggulir, garis kemajuan baca tetap di tepi atas.
+- Navigasi mengambang dengan penggeser halaman (lompat ke mana saja; API `nav.first_seq`
+  dan `nav.last_seq`).
+- Pindah halaman instan: prefetch halaman sebelum/sesudah, Back/Forward tanpa reload
+  (state riwayat).
+- Gestur geser di layar sentuh (mengikuti arah baca), pintasan keyboard + dialog bantuan
+  (`?`).
+- Popover catatan kaki dari nomor di teks. Offset seleksi dan highlight tidak berubah.
+- Panel bergaya bottom sheet di HP; daftar isi dengan penyaring dan gulir ke bab aktif;
+  hasil pencarian langsung digulir ke kemunculan pertama; transisi halaman halus
+  (menghormati `prefers-reduced-motion`).
+
+### Diperbaiki
+- Laju pengindeksan di panel admin. Sebelumnya total halaman (termasuk dari sesi sebelum
+  server dimulai ulang) dibagi waktu sesi ini, sehingga angkanya berlebihan. Kini dihitung
+  dengan jendela geser 10 menit, ditambah perkiraan waktu selesai. Panel Admin → Indeks
+  menampilkan pekerjaan berjalan dan diperbarui setiap 10 detik.
+- Navigasi akhir halaman pembaca meluap 11 px pada layar 320 px.
+
 ## 0.3.0 — 2026-12-18
 
 ### Ditambahkan

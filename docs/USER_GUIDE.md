@@ -33,6 +33,25 @@ URL hasil pencarian dapat dibagikan apa adanya.
 
 ## Pembaca
 
+- **Mode imersif.** Header situs disembunyikan di halaman baca. Bilah alat menyembunyikan
+  diri saat menggulir ke bawah dan muncul lagi saat menggulir ke atas. Garis tipis di
+  tepi atas menunjukkan posisi baca di dalam kitab.
+- **Navigasi mengambang** di bawah layar: tombol sebelumnya/berikutnya dan **penggeser
+  halaman** untuk melompat ke mana saja di dalam kitab. Arah penggeser mengikuti arah
+  baca kitab.
+- **Pindah halaman instan.** Halaman sebelum dan sesudahnya dimuat lebih dulu. Tombol
+  Back/Forward browser berpindah halaman tanpa memuat ulang.
+- **Geser di layar sentuh.** Untuk kitab Arab (kanan-ke-kiri), geser ke kanan untuk
+  halaman berikutnya.
+- **Catatan kaki sebagai popover.** Klik nomor catatan di teks (mis. ⁽¹⁾); isinya muncul
+  di tempat. Daftar lengkap catatan kaki tetap ada di bawah halaman.
+- Hasil pencarian: halaman langsung digulir ke kemunculan pertama kata yang dicari.
+- **Pintasan keyboard:** ←/→ halaman (mengikuti arah baca), `t` daftar isi, `/` cari
+  dalam buku, `b` bookmark, `+`/`−` ukuran huruf, `f` layar penuh, `Esc` tutup panel,
+  `?` daftar pintasan.
+- Di HP, panel (daftar isi, cari, informasi, catatan) muncul sebagai lembar dari bawah.
+  Daftar isi punya kotak **penyaring bab** dan langsung menggulir ke bab yang sedang
+  dibaca.
 - Daftar isi bertingkat, cari dalam buku (dengan navigasi hasil berikut/sebelumnya),
   lompat ke halaman (label cetak, atau `#n` untuk urutan digital), panah ←/→.
 - Pengaturan: font Arab (Noto Naskh, Amiri, Scheherazade New) & Latin, ukuran, jarak

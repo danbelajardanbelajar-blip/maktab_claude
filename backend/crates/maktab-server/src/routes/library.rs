@@ -494,10 +494,12 @@ async fn page_payload(state: &AppState, user: Option<&User>, page_id: i64, sp: &
         sqlx::query_as("SELECT ord, marker, text FROM footnotes WHERE page_id = $1 ORDER BY ord").bind(page_id).fetch_all(&state.db).await?;
     let layers: Vec<(i16, String)> =
         sqlx::query_as("SELECT layer, text FROM text_segments WHERE page_id = $1 ORDER BY ord").bind(page_id).fetch_all(&state.db).await?;
-    let nav: (Option<i64>, Option<i64>, i64) = sqlx::query_as(
+    let nav: (Option<i64>, Option<i64>, i64, Option<i32>, Option<i32>) = sqlx::query_as(
         "SELECT (SELECT id FROM pages WHERE edition_id = $1 AND seq < $2 ORDER BY seq DESC LIMIT 1),
                 (SELECT id FROM pages WHERE edition_id = $1 AND seq > $2 ORDER BY seq LIMIT 1),
-                (SELECT count(*) FROM pages WHERE edition_id = $1)",
+                (SELECT count(*) FROM pages WHERE edition_id = $1),
+                (SELECT min(seq) FROM pages WHERE edition_id = $1),
+                (SELECT max(seq) FROM pages WHERE edition_id = $1)",
     )
     .bind(pg.edition_id)
     .bind(pg.seq)
@@ -588,7 +590,7 @@ async fn page_payload(state: &AppState, user: Option<&User>, page_id: i64, sp: &
         "volume": {"id": pg.volume_id, "number": pg.volume_no, "label": pg.volume_label, "pdf_file_id": pg.volume_pdf},
         "chapter": chapter.map(|(id, t, _)| json!({"id": id, "title": t})),
         "breadcrumb": breadcrumb.into_iter().map(|(id, t)| json!({"id": id, "title": t})).collect::<Vec<_>>(),
-        "nav": {"prev": nav.0, "next": nav.1, "total": nav.2},
+        "nav": {"prev": nav.0, "next": nav.1, "total": nav.2, "first_seq": nav.3, "last_seq": nav.4},
         "book": {"id": book_id, "slug": meta.0, "title": meta.1, "direction": meta.2, "language_code": meta.12},
         "edition": {"id": pg.edition_id, "slug": meta.3, "label": meta.4, "publisher": meta.5, "year_ce": meta.6, "year_h": meta.7, "place": meta.8, "printing": meta.9, "pdf_file_id": meta.10, "verification": meta.11},
         "authors": authors.into_iter().map(|(id, s, n, d, f)| json!({"id": id, "slug": s, "name": n, "death_h": d, "full_name": f})).collect::<Vec<_>>(),

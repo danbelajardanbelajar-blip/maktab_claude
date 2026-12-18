@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Columns2, Copy, FileText, Highlighter, Info, List, Loader2,
+  ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Columns2, Copy, FileText, Highlighter, Home, Info, Keyboard, List, Loader2,
   Maximize, Minimize, Quote, Search, Settings2, StickyNote, Trash2, X,
 } from "lucide-react";
 import Link from "next/link";
@@ -45,6 +45,21 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
   const [citeFmt, setCiteFmt] = useState<CiteFormat>("simple");
   const rootRef = useRef<HTMLDivElement>(null);
   const loadingMore = useRef(false);
+  const [help, setHelp] = useState(false);
+  const [fnPop, setFnPop] = useState<{ pageId: number; marker: string; x: number; y: number; below: boolean } | null>(null);
+  // Cache halaman (prefetch halaman sebelum & sesudahnya) → pindah halaman instan.
+  const cache = useRef(new Map<string, Promise<PageData>>());
+  const fetchPage = useCallback((id: number, q: string) => {
+    const key = `${id}|${q}`;
+    let p = cache.current.get(key);
+    if (!p) {
+      p = api<PageData>(`/pages/${id}${q ? `?${q}` : ""}`);
+      p.catch(() => cache.current.delete(key));
+      cache.current.set(key, p);
+      if (cache.current.size > 40) cache.current.delete(cache.current.keys().next().value!);
+    }
+    return p;
+  }, []);
 
   const localReader = useSyncExternalStore(subscribeReader, readerSnapshot, readerServerSnapshot);
   const rs = useMemo(() => resolveReader(remote?.reader, localReader), [remote, localReader]);
@@ -66,10 +81,11 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
     async (id: number, push = true, nextQs = qs) => {
       setLoading(true);
       try {
-        const p = await api<PageData>(`/pages/${id}${nextQs ? `?${nextQs}` : ""}`);
+        const p = await fetchPage(id, nextQs);
         setPages([p]);
         setSel(null);
-        if (push) window.history.pushState(null, "", pageUrl(p, nextQs));
+        setFnPop(null);
+        if (push) window.history.pushState({ pageId: p.id, qs: nextQs }, "", pageUrl(p, nextQs));
         window.scrollTo({ top: 0 });
       } catch (e) {
         toast(errorMessage(e), "error");
@@ -77,32 +93,103 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
         setLoading(false);
       }
     },
-    [qs, toast],
+    [qs, toast, fetchPage],
   );
 
-  // Tombol back/forward browser.
+  // Tombol back/forward browser: muat halaman dari state riwayat tanpa reload penuh.
   useEffect(() => {
-    const onPop = () => window.location.reload();
+    window.history.replaceState({ pageId: initial.id, qs: searchQuery }, "");
+    const onPop = (e: PopStateEvent) => {
+      const st = e.state as { pageId?: number; qs?: string } | null;
+      if (st?.pageId) {
+        setQs(st.qs ?? "");
+        void load(st.pageId, false, st.qs ?? "");
+      } else window.location.reload();
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
+  }, [load, initial.id, searchQuery]);
+
+  // Prefetch halaman sebelum & sesudahnya setelah halaman tampil.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (page.nav.next) void fetchPage(page.nav.next, qs).catch(() => {});
+      if (page.nav.prev) void fetchPage(page.nav.prev, qs).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [page.nav.next, page.nav.prev, qs, fetchPage]);
+
+  // Hasil pencarian: gulir ke kemunculan pertama.
+  useEffect(() => {
+    if (!page.highlight?.count) return;
+    const el = document.querySelector(`[data-page-id="${page.id}"] mark.hl`);
+    el?.scrollIntoView({ block: "center" });
+  }, [page.id, page.highlight?.count]);
+
+  // Bilah alat & navigasi menyembunyikan diri saat menggulir ke bawah.
+  const [barsHidden, setBarsHidden] = useState(false);
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const y = window.scrollY;
+        if (y < 80) setBarsHidden(false);
+        else if (y > lastY + 6) setBarsHidden(true);
+        else if (y < lastY - 6) setBarsHidden(false);
+        lastY = y;
+        ticking = false;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   const last = pages[pages.length - 1];
   const prev = page.nav.prev;
   const next = last.nav.next;
 
+  // Aksi terbaru untuk pintasan keyboard (diperbarui setelah render, bukan saat render).
+  const actions = useRef<{ toggleBookmark: () => Promise<void>; toggleFullscreen: () => void; fontStep: (d: number) => void }>({
+    toggleBookmark: async () => {},
+    toggleFullscreen: () => {},
+    fontStep: () => {},
+  });
+  useEffect(() => {
+    actions.current = {
+      toggleBookmark,
+      toggleFullscreen,
+      fontStep: (d: number) => updateRs({ fontSize: Math.min(40, Math.max(14, rs.fontSize + d)) }),
+    };
+  });
+
   // Navigasi keyboard (arah mengikuti RTL/LTR).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest("input, textarea, select")) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Escape") {
         setPanel(null);
         setSel(null);
+        setFnPop(null);
+        setHelp(false);
+        return;
       }
       const forward = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
       const back = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
       if (e.key === forward && next) void load(next);
-      if (e.key === back && prev) void load(prev);
+      else if (e.key === back && prev) void load(prev);
+      else if (e.key === "t") setPanel((p) => (p === "toc" ? null : "toc"));
+      else if (e.key === "/") {
+        e.preventDefault();
+        setPanel("search");
+      } else if (e.key === "b") void actions.current.toggleBookmark();
+      else if (e.key === "f") actions.current.toggleFullscreen();
+      else if (e.key === "+" || e.key === "=") actions.current.fontStep(2);
+      else if (e.key === "-") actions.current.fontStep(-2);
+      else if (e.key === "?") setHelp(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -245,6 +332,46 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
     else void rootRef.current?.requestFullscreen?.();
   }
 
+  // Gestur geser (layar sentuh): arah mengikuti arah baca.
+  const touch = useRef<{ x: number; y: number; t: number } | null>(null);
+  function onTouchStart(e: React.TouchEvent) {
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY, t: Date.now() };
+  }
+  function onSwipeEnd(e: React.TouchEvent) {
+    const s0 = touch.current;
+    touch.current = null;
+    if (!s0 || window.getSelection()?.toString()) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s0.x;
+    const dy = t.clientY - s0.y;
+    if (Date.now() - s0.t > 800 || Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    // RTL: geser ke kanan = halaman berikutnya (seperti membalik kitab Arab).
+    const forward = dir === "rtl" ? dx > 0 : dx < 0;
+    if (forward && next) void load(next);
+    else if (!forward && prev) void load(prev);
+  }
+
+  function openFootnote(pageId: number, marker: string, el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    const below = r.top < window.innerHeight * 0.55;
+    setFnPop({ pageId, marker, x: r.left + r.width / 2, y: below ? r.bottom : r.top, below });
+  }
+
+  // Penggeser halaman: lompat ke nomor urut halaman di kitab.
+  const firstSeq = page.nav.first_seq ?? 1;
+  const lastSeq = Math.max(firstSeq, page.nav.last_seq ?? page.nav.total);
+  const [scrub, setScrub] = useResetOnChange(page.seq, (sq) => sq);
+  async function jumpToSeq(seq: number) {
+    if (seq === page.seq) return;
+    try {
+      const p = await api<{ id: number }>(`/editions/${page.edition.id}/page?seq=${seq}`);
+      void load(p.id);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
+
   const pdfId = page.volume.pdf_file_id ?? page.edition.pdf_file_id;
   const fontFamily = textAr ? ARABIC_FONTS[rs.arabicFont].css : LATIN_FONTS[rs.latinFont].css;
   const themeCls = rs.theme === "sepia" ? "reader-sepia" : rs.theme === "dark" ? "reader-dark" : "reader-light";
@@ -252,9 +379,20 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
 
   return (
     <div ref={rootRef} className={`${themeCls} min-h-screen`} style={{ background: "var(--r-bg)", color: "var(--r-text)" }}>
+      {/* Kemajuan membaca: selalu tampil di tepi atas, juga saat bilah alat tersembunyi. */}
+      <div className="fixed inset-x-0 top-0 z-50 h-0.5" style={{ background: "var(--r-border)" }} role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Kemajuan membaca">
+        <div className="h-full bg-[var(--brand)] transition-all" style={{ width: `${progress}%` }} />
+      </div>
       {/* Bilah alat */}
-      <div className="sticky top-14 z-30 border-b backdrop-blur" style={{ borderColor: "var(--r-border)", background: "color-mix(in srgb, var(--r-bg) 88%, transparent)" }}>
+      <div
+        className="reader-bar sticky top-0 z-30 border-b backdrop-blur"
+        data-hidden={barsHidden && !panel && !sel ? "true" : "false"}
+        style={{ borderColor: "var(--r-border)", background: "color-mix(in srgb, var(--r-bg) 88%, transparent)" }}
+      >
         <div className="mx-auto flex h-12 max-w-[1440px] items-center gap-1 px-2 md:px-4">
+          <Link href="/" className="hidden rounded-md p-2 hover:bg-black/5 sm:block" aria-label="Beranda MAKTAB" title="Beranda">
+            <Home className="h-4 w-4" />
+          </Link>
           <Link href={`/books/${encodeURIComponent(page.book.slug)}`} className="rounded-md p-2 hover:bg-black/5" aria-label="Kembali ke detail buku" title="Detail buku">
             <ArrowLeft className="h-4 w-4" />
           </Link>
@@ -276,15 +414,20 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
           <ToolBtn on={panel === "info"} onClick={() => setPanel(panel === "info" ? null : "info")} label="Informasi buku"><Info className="h-4 w-4" /></ToolBtn>
           <ToolBtn on={panel === "settings"} onClick={() => setPanel(panel === "settings" ? null : "settings")} label="Pengaturan tampilan"><Settings2 className="h-4 w-4" /></ToolBtn>
           <ToolBtn onClick={toggleFullscreen} label={fullscreen ? "Keluar layar penuh" : "Layar penuh"}>{fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}</ToolBtn>
-        </div>
-        <div className="h-0.5 w-full" style={{ background: "var(--r-border)" }} role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Kemajuan membaca">
-          <div className="h-full bg-[var(--brand)] transition-all" style={{ width: `${progress}%` }} />
+          <span className="hidden md:block"><ToolBtn onClick={() => setHelp(true)} label="Pintasan keyboard (?)"><Keyboard className="h-4 w-4" /></ToolBtn></span>
         </div>
       </div>
 
       <div className="mx-auto flex max-w-[1440px] gap-0">
         {panel && panel !== "settings" ? (
-          <aside className="fixed inset-0 top-[6.5rem] z-20 overflow-auto border-e p-4 md:sticky md:top-[6.5rem] md:h-[calc(100vh-6.5rem)] md:w-80 md:shrink-0" style={{ background: "var(--r-bg)", borderColor: "var(--r-border)" }}>
+          <button type="button" aria-label="Tutup panel" className="fixed inset-0 z-30 bg-black/30 md:hidden" onClick={() => setPanel(null)} />
+        ) : null}
+        {panel && panel !== "settings" ? (
+          <aside
+            className="fixed inset-x-0 bottom-0 z-40 max-h-[78vh] overflow-auto rounded-t-2xl border-t p-4 shadow-2xl md:sticky md:inset-auto md:top-12 md:z-20 md:h-[calc(100vh-3rem)] md:max-h-none md:w-80 md:shrink-0 md:rounded-none md:border-e md:border-t-0 md:shadow-none"
+            style={{ background: "var(--r-bg)", borderColor: "var(--r-border)" }}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full md:hidden" style={{ background: "var(--r-border)" }} aria-hidden />
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold">{{ toc: "Daftar isi", search: "Cari dalam buku", info: "Informasi buku", notes: "Catatan & kutipan" }[panel]}</h2>
               <button onClick={() => setPanel(null)} className="rounded p-1 hover:bg-black/5" aria-label="Tutup panel"><X className="h-4 w-4" /></button>
@@ -297,9 +440,17 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
         ) : null}
 
         <div className={`min-w-0 flex-1 ${showPdf && pdfId ? "grid gap-4 lg:grid-cols-2" : ""}`}>
-          <div className="px-4 py-8 md:px-8" onMouseUp={onMouseUp} onTouchEnd={() => setTimeout(onMouseUp, 50)}>
+          <div
+            className="px-4 pb-28 pt-8 md:px-8"
+            onMouseUp={onMouseUp}
+            onTouchStart={onTouchStart}
+            onTouchEnd={(e) => {
+              onSwipeEnd(e);
+              setTimeout(onMouseUp, 50);
+            }}
+          >
             {pages.map((p, idx) => (
-              <article key={p.id} data-page-id={p.id} className="mx-auto" style={{ maxWidth: `${rs.width}ch` }} aria-label={`Halaman ${p.label ?? p.seq}`}>
+              <article key={p.id} data-page-id={p.id} className="reader-page-in mx-auto" style={{ maxWidth: `${rs.width}ch` }} aria-label={`Halaman ${p.label ?? p.seq}`}>
                 {idx > 0 ? (
                   <div className="my-8 flex items-center gap-3 text-xs" style={{ color: "var(--r-muted)" }}>
                     <span className="h-px flex-1" style={{ background: "var(--r-border)" }} />
@@ -357,6 +508,8 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
                       searchFragments={p.highlight?.fragments}
                       userHighlights={p.user?.highlights}
                       onHighlightClick={(id) => void removeHighlight(p.id, id)}
+                      footnoteMarkers={p.footnotes.map((f) => f.marker).filter((m): m is string => !!m)}
+                      onFootnote={(m, el) => openFootnote(p.id, m, el)}
                     />
                   )}
                 </div>
@@ -381,20 +534,20 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
               </article>
             ))}
             {rs.mode === "continuous" ? <div ref={sentinel} className="h-10" /> : null}
-            <nav className="mx-auto mt-10 flex items-center justify-between gap-3" style={{ maxWidth: `${rs.width}ch` }} aria-label="Navigasi halaman">
-              <button disabled={!prev || loading} onClick={() => prev && load(prev)} className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 text-sm disabled:opacity-40" style={{ borderColor: "var(--r-border)" }}>
+            <nav className="mx-auto mt-10 flex items-center justify-between gap-2" style={{ maxWidth: `${rs.width}ch` }} aria-label="Navigasi halaman">
+              <button disabled={!prev || loading} onClick={() => prev && load(prev)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm disabled:opacity-40" style={{ borderColor: "var(--r-border)" }}>
                 {dir === "rtl" ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />} Sebelumnya
               </button>
-              <span className="text-xs tabular-nums" style={{ color: "var(--r-muted)" }}>
+              <span className="hidden min-w-0 text-xs tabular-nums sm:inline" style={{ color: "var(--r-muted)" }}>
                 {loading ? <Loader2 className="inline h-4 w-4 animate-spin" /> : `${last.seq} / ${page.nav.total}`}
               </span>
-              <button disabled={!next || loading} onClick={() => next && load(next)} className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 text-sm disabled:opacity-40" style={{ borderColor: "var(--r-border)" }}>
+              <button disabled={!next || loading} onClick={() => next && load(next)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm disabled:opacity-40" style={{ borderColor: "var(--r-border)" }}>
                 Berikutnya {dir === "rtl" ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               </button>
             </nav>
           </div>
           {showPdf && pdfId ? (
-            <div className="sticky top-[6.5rem] hidden h-[calc(100vh-6.5rem)] border-s lg:block" style={{ borderColor: "var(--r-border)" }}>
+            <div className="sticky top-12 hidden h-[calc(100vh-3rem)] border-s lg:block" style={{ borderColor: "var(--r-border)" }}>
               <iframe title="Halaman PDF sumber" src={`/api/files/${pdfId}#page=${page.pdf_page ?? page.seq}`} className="h-full w-full" />
             </div>
           ) : null}
@@ -402,6 +555,44 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
 
         {panel === "settings" ? <SettingsPanel rs={rs} update={updateRs} onClose={() => setPanel(null)} /> : null}
       </div>
+
+      {/* Bilah navigasi mengambang: sebelumnya / penggeser halaman / berikutnya. */}
+      <nav
+        aria-label="Navigasi cepat halaman"
+        className="reader-dock fixed bottom-4 left-1/2 z-30 flex w-[min(42rem,calc(100vw-1.5rem))] -translate-x-1/2 items-center gap-2 rounded-full border px-2 py-1.5 shadow-lg backdrop-blur"
+        data-hidden={barsHidden && !sel ? "true" : "false"}
+        style={{ borderColor: "var(--r-border)", background: "color-mix(in srgb, var(--r-bg) 92%, transparent)" }}
+      >
+        <button disabled={!prev || loading} onClick={() => prev && load(prev)} className="rounded-full p-2 hover:bg-black/5 disabled:opacity-30" aria-label="Halaman sebelumnya" title="Halaman sebelumnya">
+          {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+        </button>
+        <label className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="sr-only">Lompat ke halaman</span>
+          <input
+            type="range"
+            className="reader-slider min-w-0 flex-1"
+            dir={dir}
+            min={firstSeq}
+            max={lastSeq}
+            value={Math.min(lastSeq, Math.max(firstSeq, scrub))}
+            onChange={(e) => setScrub(Number(e.target.value))}
+            onPointerUp={() => void jumpToSeq(scrub)}
+            onKeyUp={(e) => {
+              if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key)) void jumpToSeq(scrub);
+            }}
+            aria-valuetext={`halaman digital ${scrub} dari ${lastSeq}`}
+          />
+          <span className="w-24 shrink-0 text-center text-xs tabular-nums" style={{ color: "var(--r-muted)" }}>
+            {loading ? <Loader2 className="inline h-4 w-4 animate-spin" /> : scrub !== page.seq ? `→ #${scrub}` : `${progress}% · ${page.label ? `hlm. ${page.label}` : `#${page.seq}`}`}
+          </span>
+        </label>
+        <button disabled={!next || loading} onClick={() => next && load(next)} className="rounded-full p-2 hover:bg-black/5 disabled:opacity-30" aria-label="Halaman berikutnya" title="Halaman berikutnya">
+          {dir === "rtl" ? <ChevronLeft className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
+        </button>
+      </nav>
+
+      {fnPop ? <FootnotePopover pop={fnPop} pages={pages} dir={dir} fontFamily={fontFamily} onClose={() => setFnPop(null)} /> : null}
+      {help ? <ShortcutHelp dir={dir} onClose={() => setHelp(false)} /> : null}
 
       {sel ? (
         <div
@@ -419,6 +610,88 @@ export function Reader({ initial, volumes, volumeCount, query, searchQuery }: Pr
           <SelBtn onClick={() => addNote(sel.text)} label="Catatan"><StickyNote className="h-4 w-4" /></SelBtn>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function FootnotePopover({ pop, pages, dir, fontFamily, onClose }: {
+  pop: { pageId: number; marker: string; x: number; y: number; below: boolean };
+  pages: PageData[];
+  dir: "rtl" | "ltr";
+  fontFamily: string;
+  onClose: () => void;
+}) {
+  const p = pages.find((x) => x.id === pop.pageId);
+  const idx = p ? p.footnotes.findIndex((f) => f.marker === pop.marker) : -1;
+  const f = idx >= 0 ? p!.footnotes[idx] : null;
+  // Tutup saat menggulir atau mengeklik di luar.
+  useEffect(() => {
+    const close = () => onClose();
+    window.addEventListener("scroll", close, { passive: true, once: true });
+    const t = setTimeout(() => window.addEventListener("click", close, { once: true }), 0);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("scroll", close);
+      window.removeEventListener("click", close);
+    };
+  }, [onClose]);
+  if (!f || !p) return null;
+  const w = Math.min(380, window.innerWidth - 24);
+  const left = Math.min(Math.max(12, pop.x - w / 2), window.innerWidth - w - 12);
+  return (
+    <div
+      role="dialog"
+      aria-label={`Catatan kaki ${pop.marker}`}
+      className="fixed z-50 max-h-[45vh] overflow-auto rounded-xl border p-4 text-[15px] leading-relaxed shadow-2xl"
+      style={{
+        left,
+        width: w,
+        ...(pop.below ? { top: pop.y + 8 } : { bottom: window.innerHeight - pop.y + 8 }),
+        background: "var(--r-bg)",
+        color: "var(--r-text)",
+        borderColor: "var(--r-border)",
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="mb-1 flex items-center justify-between gap-2 font-sans text-xs" style={{ color: "var(--r-muted)" }}>
+        <span>Catatan kaki {f.marker}</span>
+        <button onClick={onClose} className="rounded p-0.5 hover:bg-black/5" aria-label="Tutup catatan kaki"><X className="h-3.5 w-3.5" /></button>
+      </div>
+      <p dir={dir} className="whitespace-pre-wrap" style={{ fontFamily }}>
+        {p.highlight?.footnotes[idx] ? <Frags fragments={p.highlight.footnotes[idx]} /> : displayText(f.text)}
+      </p>
+    </div>
+  );
+}
+
+function ShortcutHelp({ dir, onClose }: { dir: "rtl" | "ltr"; onClose: () => void }) {
+  const rows: [string, string][] = [
+    [dir === "rtl" ? "← / →" : "→ / ←", dir === "rtl" ? "Halaman berikutnya / sebelumnya (arah baca kanan-ke-kiri)" : "Halaman berikutnya / sebelumnya"],
+    ["t", "Buka/tutup daftar isi"],
+    ["/", "Cari dalam buku"],
+    ["b", "Bookmark halaman"],
+    ["+ / −", "Perbesar / perkecil huruf"],
+    ["f", "Layar penuh"],
+    ["Esc", "Tutup panel"],
+    ["?", "Bantuan pintasan ini"],
+  ];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby="shortcut-title" className="w-full max-w-md rounded-2xl border border-border bg-surface p-5 text-text shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="shortcut-title" className="font-semibold">Pintasan keyboard</h2>
+          <button autoFocus onClick={onClose} className="rounded p-1 hover:bg-surface-2" aria-label="Tutup"><X className="h-4 w-4" /></button>
+        </div>
+        <dl className="space-y-2 text-sm">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-4">
+              <dt><kbd className="rounded border border-border-strong bg-surface-2 px-1.5 py-0.5 font-mono text-xs">{k}</kbd></dt>
+              <dd className="text-end text-muted">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-4 text-xs text-muted">Di layar sentuh: geser ke kanan/kiri untuk berpindah halaman.</p>
+      </div>
     </div>
   );
 }
@@ -475,12 +748,34 @@ function JumpTo({ page, volumes, onGo }: { page: PageData; volumes: Props["volum
 }
 
 function Toc({ toc, current, onGo, volumes }: { toc: TocItem[] | null; current?: number; onGo: (id: number) => void; volumes: Props["volumes"] }) {
+  const [filter, setFilter] = useState("");
+  const listRef = useRef<HTMLUListElement>(null);
+  // Bab yang sedang dibaca langsung terlihat saat daftar isi dibuka.
+  useEffect(() => {
+    if (!toc?.length || filter) return;
+    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "center" });
+  }, [toc, current, filter]);
   if (!toc) return <Loader2 className="h-4 w-4 animate-spin" />;
   if (!toc.length) return <p className="text-sm" style={{ color: "var(--r-muted)" }}>Edisi ini belum memiliki daftar isi.</p>;
+  const norm = (s: string) => s.replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").toLowerCase();
+  const f = norm(filter.trim());
+  const items = f ? toc.filter((t) => norm(t.title).includes(f)) : toc;
   return (
     <div>
-      <ul className="space-y-0.5">
-        {toc.map((t) => (
+      {toc.length > 15 ? (
+        <input
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          dir="auto"
+          placeholder="Saring judul bab…"
+          aria-label="Saring daftar isi"
+          className="mb-3 h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+          style={{ borderColor: "var(--r-border)" }}
+        />
+      ) : null}
+      {f ? <p className="mb-2 text-xs" style={{ color: "var(--r-muted)" }}>{items.length} dari {toc.length} bab</p> : null}
+      <ul ref={listRef} className="space-y-0.5">
+        {items.map((t) => (
           <li key={t.id}>
             <button
               disabled={!t.page_id}
@@ -488,7 +783,7 @@ function Toc({ toc, current, onGo, volumes }: { toc: TocItem[] | null; current?:
               dir="auto"
               aria-current={t.id === current ? "true" : undefined}
               className={`ar-tight flex w-full items-baseline justify-between gap-2 rounded-md px-2 py-1.5 text-start text-[15px] hover:bg-black/5 ${t.id === current ? "bg-black/5 font-semibold" : ""}`}
-              style={{ paddingInlineStart: `${0.5 + (t.level - 1) * 0.9}rem` }}
+              style={{ paddingInlineStart: f ? "0.5rem" : `${0.5 + (t.level - 1) * 0.9}rem` }}
             >
               <span className="min-w-0 flex-1">{t.title}</span>
               <span className="shrink-0 font-sans text-[11px]" style={{ color: "var(--r-muted)" }}>

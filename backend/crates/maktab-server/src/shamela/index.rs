@@ -166,6 +166,29 @@ pub async fn warm_up(state: &AppState) {
     }
 }
 
+/// "±2 j 15 m" / "±12 m" / "<1 m".
+pub fn format_eta(secs: f64) -> String {
+    let m = (secs / 60.0).round() as u64;
+    match m {
+        0 => "kurang dari 1 menit".into(),
+        1..=59 => format!("±{m} menit lagi"),
+        _ => format!("±{} jam {} menit lagi", m / 60, m % 60),
+    }
+}
+
+/// 1234567 → "1.234.567".
+pub fn fmt_thousands(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push('.');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Berkas kamus kata terbalik milik sebuah direktori indeks.
 pub fn rev_path(index_dir: &std::path::Path) -> std::path::PathBuf {
     let name = index_dir.file_name().and_then(|n| n.to_str()).unwrap_or("index");
@@ -274,6 +297,11 @@ async fn index_into(state: &AppState, ctl: &JobCtl, engine: Arc<SearchEngine>, r
     prog.done = false;
     tracing::info!(from_rowid = prog.last_rowid, max_rowid, pages = prog.pages, "pengindeksan Syamilah dimulai/dilanjutkan");
     let started = Instant::now();
+    // Laju dihitung dari halaman yang diindeks pada sesi ini saja, dalam jendela
+    // geser ±10 menit (bukan total sejak awal, yang ikut menghitung halaman dari
+    // sesi sebelum server dimulai ulang).
+    let start_pages = prog.pages;
+    let mut samples: std::collections::VecDeque<(Instant, u64)> = std::collections::VecDeque::new();
     let mut since_commit = 0u64;
     let mut last_commit = Instant::now();
     let mut carry: Option<PageRow> = None;
@@ -289,10 +317,26 @@ async fn index_into(state: &AppState, ctl: &JobCtl, engine: Arc<SearchEngine>, r
     };
 
     loop {
-        let rate = prog.pages as f64 / started.elapsed().as_secs_f64().max(1.0);
+        let now = Instant::now();
+        samples.push_back((now, prog.pages));
+        while samples.len() > 2 && now.duration_since(samples[0].0) > Duration::from_secs(600) {
+            samples.pop_front();
+        }
+        let (t0, p0) = samples[0];
+        let window = now.duration_since(t0).as_secs_f64();
+        let rate = if window >= 30.0 {
+            (prog.pages - p0) as f64 / window
+        } else {
+            (prog.pages - start_pages) as f64 / started.elapsed().as_secs_f64().max(1.0)
+        };
+        let remaining = (max_rowid - prog.last_rowid).max(0) as f64;
+        let eta = if rate >= 1.0 { format_eta(remaining / rate) } else { "menghitung…".into() };
         let text = format!(
-            "Halaman terindeks: {} — rowid {}/{} ({:.0} hlm/detik)",
-            prog.pages, prog.last_rowid, max_rowid, rate
+            "Halaman terindeks: {} dari ±{} — {:.0} hlm/detik — perkiraan selesai {}",
+            fmt_thousands(prog.pages),
+            fmt_thousands(max_rowid.max(0) as u64),
+            rate,
+            eta
         );
         if let Err(e) = ctl.checkpoint((prog.last_rowid as f64 / max_rowid.max(1) as f64) as f32, &text).await {
             // Jeda → batal/mati: simpan kemajuan yang sudah ada.
@@ -366,7 +410,22 @@ async fn index_into(state: &AppState, ctl: &JobCtl, engine: Arc<SearchEngine>, r
     Ok(json!({
         "pages": prog.pages,
         "seconds": secs.round(),
-        "pages_per_sec": (prog.pages as f64 / secs.max(1.0)).round(),
+        "pages_this_session": prog.pages - start_pages,
+        "pages_per_sec": ((prog.pages - start_pages) as f64 / secs.max(1.0)).round(),
         "index_bytes": engine.disk_bytes(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_eta_and_numbers() {
+        assert_eq!(format_eta(20.0), "kurang dari 1 menit");
+        assert_eq!(format_eta(12.0 * 60.0), "±12 menit lagi");
+        assert_eq!(format_eta(2.0 * 3600.0 + 15.0 * 60.0), "±2 jam 15 menit lagi");
+        assert_eq!(fmt_thousands(13_696_433), "13.696.433");
+        assert_eq!(fmt_thousands(999), "999");
+    }
 }

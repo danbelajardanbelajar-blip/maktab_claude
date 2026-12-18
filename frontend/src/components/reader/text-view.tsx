@@ -8,6 +8,26 @@ interface Range {
   end: number; // code point (eksklusif)
   cls: string;
   id?: number;
+  /** Penanda catatan kaki (mis. "1") — dirender sebagai tombol popover. */
+  fn?: string;
+}
+
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const asciiDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
+
+/** Posisi penanda catatan kaki "(1)", "(¬1)", "[1]" di teks yang memang punya catatan kaki bernomor itu. */
+function footnoteRanges(text: string, markers: Set<string>): Range[] {
+  if (!markers.size) return [];
+  const out: Range[] = [];
+  const re = /\(\u00ac?([0-9٠-٩]{1,3})\)|\[([0-9٠-٩]{1,3})\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const num = asciiDigits(m[1] ?? m[2]);
+    if (!markers.has(num)) continue;
+    const start = Array.from(text.slice(0, m.index)).length;
+    out.push({ start, end: start + Array.from(m[0]).length, cls: "", fn: num });
+  }
+  return out;
 }
 
 /**
@@ -25,6 +45,8 @@ export function TextView({
   dir,
   paraSpacing,
   onHighlightClick,
+  footnoteMarkers,
+  onFootnote,
 }: {
   text: string;
   searchFragments?: Fragment[] | null;
@@ -32,6 +54,9 @@ export function TextView({
   dir: "rtl" | "ltr" | "auto";
   paraSpacing: number;
   onHighlightClick?: (id: number) => void;
+  /** Nomor catatan kaki yang ada di halaman ini (ASCII), mis. ["1","2"]. */
+  footnoteMarkers?: string[];
+  onFootnote?: (marker: string, el: HTMLElement) => void;
 }) {
   const cps = useMemo(() => Array.from(text), [text]);
 
@@ -48,6 +73,7 @@ export function TextView({
     for (const h of userHighlights ?? []) out.push({ start: h.start, end: h.end, cls: `user-hl-${h.color}`, id: h.id });
     return out;
   }, [searchFragments, userHighlights]);
+  const fnRanges = useMemo(() => footnoteRanges(text, new Set(footnoteMarkers ?? [])), [text, footnoteMarkers]);
 
   const paragraphs = useMemo(() => {
     const paras: { start: number; end: number }[] = [];
@@ -64,7 +90,7 @@ export function TextView({
   function renderSlice(start: number, end: number) {
     // Batas potong dari semua rentang di dalam paragraf.
     const cuts = new Set<number>([start, end]);
-    for (const r of ranges) {
+    for (const r of [...ranges, ...fnRanges]) {
       if (r.end <= start || r.start >= end) continue;
       cuts.add(Math.max(start, r.start));
       cuts.add(Math.min(end, r.end));
@@ -78,15 +104,14 @@ export function TextView({
       const raw = cps.slice(a, b).join("");
       const seg = withHiddenMarks(raw, a);
       const cover = ranges.filter((r) => r.start <= a && r.end >= b);
+      let node: React.ReactNode;
       if (!cover.length) {
-        nodes.push(<span key={`t${a}`}>{seg}</span>);
-        continue;
-      }
-      const user = cover.find((r) => r.id !== undefined);
-      const search = cover.some((r) => r.cls === "hl");
-      const cls = [search ? "hl" : "", user ? user.cls : ""].join(" ").trim();
-      nodes.push(
-        user ? (
+        node = <span key={`t${a}`}>{seg}</span>;
+      } else {
+        const user = cover.find((r) => r.id !== undefined);
+        const search = cover.some((r) => r.cls === "hl");
+        const cls = [search ? "hl" : "", user ? user.cls : ""].join(" ").trim();
+        node = user ? (
           <mark key={a} className={`${cls} cursor-pointer rounded-sm`} data-hid={user.id} onClick={() => onHighlightClick?.(user.id!)} title="Highlight pribadi">
             {seg}
           </mark>
@@ -94,8 +119,29 @@ export function TextView({
           <mark key={a} className={cls}>
             {seg}
           </mark>
-        ),
-      );
+        );
+      }
+      // Penanda catatan kaki: tombol yang membuka popover (teks asli tetap utuh di DOM).
+      const fn = fnRanges.find((r) => r.start <= a && r.end >= b);
+      if (fn && onFootnote) {
+        node = (
+          <button
+            key={`fn${a}`}
+            type="button"
+            className="fn-ref"
+            data-fn={fn.fn}
+            aria-label={`Catatan kaki ${fn.fn}`}
+            aria-haspopup="dialog"
+            onClick={(e) => {
+              e.stopPropagation();
+              onFootnote(fn.fn!, e.currentTarget);
+            }}
+          >
+            {node}
+          </button>
+        );
+      }
+      nodes.push(node);
     }
     return nodes;
   }

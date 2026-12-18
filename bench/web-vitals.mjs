@@ -17,6 +17,7 @@ const PAGES = [
   "/search?q=" + encodeURIComponent("بيع العينة"),
   "/books",
   "/books/4552",
+  "/books/4552/editions/syamilah/volume/2/page/18",
 ];
 const PROFILES = [
   { name: "desktop", viewport: { width: 1440, height: 900 }, cpu: 1, net: null },
@@ -41,6 +42,20 @@ const INIT = () => {
 };
 
 async function interact(page) {
+  // Pembaca: popover catatan kaki, daftar isi (t), pindah halaman.
+  const nextBtn = page.getByRole("button", { name: "Halaman berikutnya" });
+  if (await nextBtn.count()) {
+    const fn = page.locator(".fn-ref").first();
+    if (await fn.count()) {
+      await fn.click();
+      await page.keyboard.press("Escape");
+    }
+    await page.keyboard.press("t");
+    await page.keyboard.press("Escape");
+    await nextBtn.click();
+    await page.waitForTimeout(600);
+    return;
+  }
   const box = page.getByRole("combobox", { name: "Kata kunci pencarian" }).first();
   if (await box.count()) {
     await box.click();

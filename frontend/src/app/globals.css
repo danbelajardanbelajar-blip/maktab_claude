@@ -164,3 +164,40 @@ mark,
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
+
+/* ---------- Pembaca modern ---------- */
+/* Penanda catatan kaki di teks: tombol tanpa gaya tombol, tetap bagian dari teks. */
+.fn-ref {
+  all: unset;
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.78em;
+  vertical-align: super;
+  line-height: 1;
+  display: inline-block;
+  padding: 0 0.15em;
+  border-radius: 0.25rem;
+}
+.fn-ref:hover { text-decoration: underline; }
+.fn-ref:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Transisi halus saat berpindah halaman. */
+@keyframes reader-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.reader-page-in { animation: reader-page-in 180ms ease-out; }
+
+/* Bilah pembaca yang menyembunyikan diri saat menggulir. */
+.reader-bar { transition: transform 200ms ease, opacity 200ms ease; }
+.reader-bar[data-hidden="true"] { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+.reader-dock { transition: transform 200ms ease, opacity 200ms ease; }
+.reader-dock[data-hidden="true"] { transform: translate(-50%, 150%); opacity: 0; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-page-in { animation: none; }
+  .reader-bar, .reader-dock { transition: none; }
+}
+
+/* Penggeser halaman. */
+.reader-slider { accent-color: var(--brand); }

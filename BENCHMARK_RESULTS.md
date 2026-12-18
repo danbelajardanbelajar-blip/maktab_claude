@@ -275,3 +275,26 @@ pencarian dan seluruh isi di bawahnya terdorong. Perbaikan: Inter memakai
 Semua INP mobile kini di bawah target 200 ms. Pengukuran 16 Des (±300 ms) memakai data
 contoh dan skenario interaksi yang berbeda, sehingga perbandingannya tidak setara
 persis.
+
+## Pembaca modern, 19 Desember 2026
+
+`cd frontend && node ../bench/web-vitals.mjs`. Pengukuran ini memakai:
+- halaman pembaca yang ditambahkan;
+- interaksi khusus pembaca: popover catatan kaki, daftar isi (`t`), pindah halaman.
+
+Job pembangunan indeks diperluas **dijeda** selama pengukuran, tetapi penggabungan
+segmen indeks di latar mungkin masih berjalan.
+
+| Profil | Halaman | FCP | LCP | CLS | INP~ |
+|---|---|---:|---:|---:|---:|
+| desktop | pembaca (`/books/4552/…/page/18`) | 188 ms | 392 ms | 0,000 | 80 ms |
+| mobile-4G | pembaca | 1.284 ms | 1.376 ms | 0,046 | **168 ms** |
+| mobile-4G | beranda | 1.876 ms | 1.876 ms | 0,002 | 200 ms |
+| mobile-4G | pencarian | 920 ms | 2.304 ms | 0,043 | 240 ms |
+
+Pembaca memenuhi target INP (< 200 ms) dan CLS (< 0,1) di mobile.
+
+Beranda dan pencarian mobile kali ini 200–240 ms, padahal pada pengukuran 18 Des 112 dan
+184 ms. Kode kedua halaman itu tidak diubah di antara kedua pengukuran, sehingga
+selisihnya diduga dari beban CPU latar (indeks yang sedang dibangun). Perlu diukur ulang
+setelah pembangunan indeks selesai.

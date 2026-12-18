@@ -383,6 +383,13 @@ pub async fn index_status(State(state): State<AppState>, AuthUser(u): AuthUser) 
     let unindexed: i64 = sqlx::query_scalar("SELECT count(*) FROM editions e WHERE NOT EXISTS (SELECT 1 FROM edition_index_state s WHERE s.edition_id = e.id)").fetch_one(&state.db).await?;
     let engine = state.engine();
     let segments = engine.reader.searcher().segment_readers().len();
+    // Kemajuan pekerjaan pengindeksan yang sedang berjalan (laju & perkiraan selesai).
+    let running: Option<(i64, String, f32, Option<String>)> = sqlx::query_as(
+        "SELECT id, kind, progress, progress_text FROM jobs WHERE kind IN ('shamela_index','shamela_rebuild','reindex_all')
+         AND status IN ('running','paused','queued') ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_optional(&state.db)
+    .await?;
     Ok(Json(json!({
         "active_version": state.active_index_version.load(Ordering::SeqCst),
         "schema_version": maktab_search::schema::SCHEMA_VERSION,
@@ -395,6 +402,7 @@ pub async fn index_status(State(state): State<AppState>, AuthUser(u): AuthUser) 
         "editions_unindexed": unindexed,
         "generation": state.generation(),
         "versions": versions,
+        "job": running.map(|(id, kind, progress, text)| json!({"id": id, "kind": kind, "progress": progress, "text": text})),
         "source": state.shamela.as_ref().map(|src| {
             let p = crate::shamela::index::read_progress(&engine);
             json!({

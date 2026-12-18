@@ -90,7 +90,7 @@ test("halaman kitab menampilkan kartu kitab dan edisi Syamilah", async ({ page }
 test("aksesibilitas & tanpa luapan horizontal (320, 768, 1024 px)", async ({ page }) => {
   test.setTimeout(240_000); // 21 halaman × 3 lebar
   for (const w of [320, 768, 1024])
-  for (const url of ["/", "/search?q=" + encodeURIComponent("بيع العينة"), "/books/4552", "/quran", "/quran/1", "/narrators", "/narrators/100"]) {
+  for (const url of ["/", "/search?q=" + encodeURIComponent("بيع العينة"), "/books/4552", "/books/4552/editions/syamilah/volume/2/page/18", "/quran", "/quran/1", "/narrators", "/narrators/100"]) {
     await page.setViewportSize({ width: w, height: 800 });
     await open(page, url);
     await page.waitForLoadState("networkidle");
@@ -141,6 +141,74 @@ test("pembaca menampilkan tautan matan → syarah", async ({ page, request }) =>
   await expect(nav).toBeVisible();
   await nav.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/books\/1673\//);
+});
+
+test.describe("pembaca modern", () => {
+  test("mode imersif, popover catatan kaki, pintasan, riwayat tanpa reload", async ({ page, request }) => {
+    const p = await (await request.get("/api/editions/103250/page?seq=6")).json();
+    await open(page, `/read/${p.id}`);
+    await expect(page).toHaveURL(/\/books\/103250\/editions\/syamilah\/volume\/1\/page\/6/);
+    // Header situs disembunyikan; bilah pembaca & navigasi mengambang tampil.
+    await expect(page.getByRole("navigation", { name: "Navigasi utama" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Navigasi cepat halaman" })).toBeVisible();
+    // Popover catatan kaki.
+    await page.getByRole("button", { name: "Catatan kaki 1" }).click();
+    const pop = page.getByRole("dialog", { name: "Catatan kaki 1" });
+    await expect(pop).toBeVisible();
+    await expect(pop).toContainText(/\S{3,}/);
+    await page.keyboard.press("Escape");
+    await expect(pop).toBeHidden();
+    // Pintasan: "?" bantuan, "t" daftar isi + saringan.
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog", { name: "Pintasan keyboard" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("t");
+    await expect(page.getByRole("heading", { name: "Daftar isi" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    // Pindah halaman tanpa memuat ulang dokumen; tombol Back juga tanpa reload.
+    await page.evaluate(() => ((window as unknown as { __noReload: number }).__noReload = 1));
+    await page.getByRole("button", { name: "Halaman berikutnya" }).click();
+    await expect(page).toHaveURL(/\/page\/7/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/page\/6/);
+    await expect(page.getByRole("button", { name: "Catatan kaki 1" })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(1);
+  });
+
+  test("penggeser halaman melompat ke halaman terakhir", async ({ page, request }) => {
+    const p = await (await request.get("/api/editions/103250/page?seq=6")).json();
+    await open(page, `/read/${p.id}`);
+    const slider = page.getByRole("slider", { name: "Lompat ke halaman" });
+    await slider.focus();
+    await page.keyboard.press("End");
+    await expect(page).not.toHaveURL(/\/page\/6$/);
+    await expect(page.getByRole("button", { name: "Halaman berikutnya" })).toBeDisabled();
+  });
+
+  test("geser di layar sentuh berpindah halaman (arah baca kanan-ke-kiri)", async ({ browser, request }) => {
+    const p = await (await request.get("/api/editions/103250/page?seq=6")).json();
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await open(page, `/read/${p.id}`);
+    await page.locator("article").first().waitFor();
+    const swipe = async (dx: number) =>
+      page.evaluate((d) => {
+        const el = document.querySelector("article")!.parentElement!;
+        const mk = (x: number) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 });
+        el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [mk(200)], changedTouches: [mk(200)] }));
+        el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [mk(200 + d)] }));
+      }, dx);
+    await swipe(150); // RTL: geser ke kanan = berikutnya
+    await expect(page).toHaveURL(/\/page\/7/);
+    await swipe(-150);
+    await expect(page).toHaveURL(/\/page\/6/);
+    // Bilah alat menyembunyikan diri saat menggulir ke bawah, muncul lagi saat ke atas.
+    await page.mouse.wheel(0, 900);
+    await expect(page.locator(".reader-bar")).toHaveAttribute("data-hidden", "true");
+    await page.mouse.wheel(0, -400);
+    await expect(page.locator(".reader-bar")).toHaveAttribute("data-hidden", "false");
+    await ctx.close();
+  });
 });
 
 test.describe("koleksi pribadi untuk kitab Syamilah", () => {

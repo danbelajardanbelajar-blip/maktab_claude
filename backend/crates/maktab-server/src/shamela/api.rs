@@ -288,6 +288,8 @@ struct PageCtx {
     prev: Option<i64>,
     next: Option<i64>,
     total: i64,
+    first_seq: Option<i64>,
+    last_seq: Option<i64>,
     breadcrumb: Vec<(i64, String)>,
 }
 
@@ -312,6 +314,9 @@ pub async fn page_payload(
                 Some(t) => t,
                 None => c.query_row("SELECT count(*) FROM pages WHERE book_id = ?1", [row.book_id], |r| r.get(0))?,
             };
+            // Rentang nomor urut (id) halaman kitab, untuk penggeser halaman di pembaca.
+            let (first_seq, last_seq): (Option<i64>, Option<i64>) =
+                c.query_row("SELECT min(id), max(id) FROM pages WHERE book_id = ?1", [row.book_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
             // Rantai bab: judul terdekat ke belakang dengan tingkat yang menurun.
             let mut st = c.prepare_cached("SELECT id, lvl, tit FROM titles WHERE book_id = ?1 AND id <= ?2 ORDER BY id DESC LIMIT 400")?;
             let mut chain: Vec<(i64, String)> = Vec::new();
@@ -330,7 +335,7 @@ pub async fn page_payload(
                 }
             }
             chain.reverse();
-            Ok(Some(PageCtx { row, prev, next, total, breadcrumb: chain }))
+            Ok(Some(PageCtx { row, prev, next, total, first_seq, last_seq, breadcrumb: chain }))
         })
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -404,7 +409,7 @@ pub async fn page_payload(
         "volume": {"id": b.id * 10_000 + r.part, "number": r.part, "label": Value::Null, "pdf_file_id": Value::Null},
         "chapter": chapter.map(|(id, t)| json!({"id": id, "title": t})),
         "breadcrumb": ctx.breadcrumb.into_iter().map(|(id, t)| json!({"id": id, "title": t})).collect::<Vec<_>>(),
-        "nav": {"prev": ctx.prev, "next": ctx.next, "total": ctx.total},
+        "nav": {"prev": ctx.prev, "next": ctx.next, "total": ctx.total, "first_seq": ctx.first_seq, "last_seq": ctx.last_seq},
         "book": {"id": b.id, "slug": b.id.to_string(), "title": b.title, "direction": "rtl", "language_code": "ar"},
         "edition": {
             "id": b.id, "slug": EDITION_SLUG, "label": EDITION_LABEL,

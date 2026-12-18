@@ -92,7 +92,7 @@ export interface PageData {
   volume: { id: number; number: number; label: string | null; pdf_file_id: number | null };
   chapter: { id: number; title: string } | null;
   breadcrumb: { id: number; title: string }[];
-  nav: { prev: number | null; next: number | null; total: number };
+  nav: { prev: number | null; next: number | null; total: number; first_seq?: number | null; last_seq?: number | null };
   book: { id: number; slug: string; title: string; direction: string | null; language_code: string | null };
   edition: {
     id: number;

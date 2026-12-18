@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { fmtBytes, fmtDate, Loading, Stat, Table, useApi } from "@/components/admin/shell";
 import { useToast } from "@/components/providers";
 import { Alert, Button, PageTitle } from "@/components/ui";
@@ -19,6 +20,8 @@ interface Idx {
   editions_unindexed: number;
   generation: number;
   versions: { version: number; schema_version: number; status: string; doc_count: number; created_at: string; activated_at: string | null }[];
+  /** Pekerjaan pengindeksan yang sedang berjalan (bila ada). */
+  job?: { id: number; kind: string; progress: number; text: string | null } | null;
   source?: {
     kind: string; path: string; read_only: boolean; books: number; pages_total: number | null;
     indexed_pages: number; last_rowid: number; max_rowid: number; done: boolean; lean: boolean;
@@ -29,6 +32,13 @@ interface Idx {
 
 export default function IndexAdmin() {
   const { data, error, reload } = useApi<Idx>("/admin/index");
+  // Selama ada pekerjaan pengindeksan, perbarui panel setiap 10 detik.
+  const active = !!data?.job;
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => void reload(), 10_000);
+    return () => clearInterval(t);
+  }, [active, reload]);
   const toast = useToast();
   async function job(kind: string, payload: Record<string, unknown> = {}) {
     try {
@@ -94,6 +104,18 @@ function SourceIndex({ data, src, job }: { data: Idx; src: NonNullable<Idx["sour
           <Button variant="primary" onClick={() => { if (window.confirm("Hapus indeks dan bangun ulang dari awal? Selama proses, pencarian hanya mencakup halaman yang sudah terindeks.")) void job("shamela_index", { reset: true }); }}>Bangun ulang dari awal</Button>
         </>
       } />
+      {data.job ? (
+        <div className="space-y-2 rounded-xl border border-border bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="font-medium">{data.job.kind === "shamela_rebuild" ? "Membangun indeks baru" : "Mengindeks"} · pekerjaan #{data.job.id}</span>
+            <span className="tabular-nums text-muted">{(data.job.progress * 100).toFixed(1)}%</span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Kemajuan pekerjaan pengindeksan" aria-valuenow={Math.round(data.job.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full bg-brand transition-[width]" style={{ width: `${data.job.progress * 100}%` }} />
+          </div>
+          {data.job.text ? <p className="text-sm text-muted">{data.job.text}</p> : null}
+        </div>
+      ) : null}
       {src.pending ? (
         <Alert tone="info">
           Indeks {src.pending.extended ? "diperluas (harakat persis, stem, akar)" : "baru"} sedang dibangun di <code>{src.pending.dir}</code>. Indeks aktif tetap
