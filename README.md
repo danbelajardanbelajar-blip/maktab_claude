@@ -25,7 +25,9 @@ Nama, logo, dan identitas dapat diubah di **Admin → Pengaturan**.
 - **Admin**: import 10+ format dengan wizard & rollback, editor teks dengan revisi/diff,
   manajemen buku/edisi/tokoh/kategori/penerbit/tag/koleksi, pengguna & peran, indeks
   (reindex tanpa downtime, integritas), pekerjaan latar, analitik, audit log, kesehatan.
-- **Akun**: email/kata sandi (Argon2id), Google Sign-In, RBAC 7 peran.
+- **Koleksi Syamilah**: Al-Qur'an (cari ayat dengan semua mode), perawi hadis (tingkatan,
+  guru, murid), tautan matan ↔ syarah, koleksi pribadi, kartu kitab.
+- **Akun**: email/kata sandi (Argon2id), passkey (WebAuthn), Google Sign-In, RBAC 7 peran.
 
 ## Teknologi
 
@@ -51,7 +53,7 @@ itu tanpa impor dan tanpa diubah. Indeks pencarian dibangun bertahap di latar
 Rinciannya ada di [docs/SHAMELA_SOURCE.md](docs/SHAMELA_SOURCE.md).
 
 Di Windows, cukup klik dua kali `start-maktab.bat`. Skrip itu menyalakan PostgreSQL,
-backend, dan frontend, lalu membuka Chrome di http://127.0.0.1:3180. Untuk mematikan,
+backend, dan frontend, lalu membuka Chrome di http://localhost:3180. Untuk mematikan,
 pakai `stop-maktab.bat`; untuk melihat layanan yang berjalan, pakai `status-maktab.bat`.
 
 ## Struktur folder

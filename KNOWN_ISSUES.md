@@ -14,7 +14,8 @@ Dilaporkan secara transparan sesuai prinsip proyek.
    bawah target 200 ms (lihat BENCHMARK_RESULTS.md, Web Vitals).
 4. **Docker Compose, Dockerfile, Caddy belum dijalankan** — Docker tidak tersedia di mesin
    pengembangan. Wajib diuji di staging sebelum produksi.
-5. **Google Sign-In** belum diuji ujung-ke-ujung (butuh kredensial OAuth).
+5. **Google Sign-In** belum diuji ujung-ke-ujung (butuh kredensial OAuth). Passkey sudah
+   diuji ujung-ke-ujung dengan authenticator virtual Chrome.
 6. **Import PDF** membutuhkan `pdftotext` (ada di image Docker, tidak di mesin dev);
    **import SQLite** belum diuji dengan berkas nyata.
 7. Evaluasi relevansi otomatis (known-item) sudah dilakukan untuk koleksi Syamilah
@@ -24,15 +25,19 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 
 ## Koleksi Syamilah (`SHAMELA_DB`)
 
-- Indeks ramping: mode **harakat persis, stem, dan akar kata belum tersedia** (ditolak
-  dengan pesan jelas). Menambah field eksak diperkirakan menggandakan ukuran indeks.
+- Mode **harakat persis, stem, dan akar kata** membutuhkan indeks profil diperluas
+  (`lean-ext`), perkiraan ±35 GB (indeks ramping 8,7 GB).
+  - Indeks ini sedang dibangun di latar, ±400–600 halaman/detik (±6–9 jam).
+  - Selama belum aktif, mode-mode itu ditolak dengan pesan jelas dan disembunyikan di UI.
+  - Kebutuhan disk server ikut naik menjadi ±85 GB lebih.
 - Kata yang sangat umum (mis. قال, الله) cocok dengan ratusan ribu sampai jutaan halaman.
   Pencarian tanpa cache untuk kata-kata ini butuh ratusan ms hingga beberapa detik,
   karena jumlah hasil dan faset dihitung persis atas semua kecocokan. Lihat
   BENCHMARK_RESULTS.md.
-- Akhiran memakai kamus kata terbalik (±60–250 ms). Akhiran yang terlalu umum (lebih
-  dari 50 ribu bentuk kata) ditolak dengan pesan jelas. **Infiks** (`*كلم*`) tetap
-  memindai kamus term (lambat), sehingga dibatasi 2 query berat bersamaan.
+- Akhiran dan infiks memakai kamus kata terbalik. Pola yang terlalu umum (lebih dari
+  50 ribu bentuk kata) ditolak dengan pesan jelas.
+  - Tanpa kamus itu (misalnya saat kamus sedang dibangun), keduanya memindai kamus term
+    dan dibatasi 2 query berat bersamaan.
 - Kamus kata terbalik dibangun ulang (±85 detik, memori ±1 GB) setiap kali isi indeks
   berubah.
 - Jumlah jilid per kitab dihitung sekali di latar (membaca seluruh tabel `pages`,
@@ -45,7 +50,10 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 - Server dimatikan paksa (mis. `stop-maktab.bat`): pengindeksan berlanjut dari commit
   terakhir, sehingga kerja maksimal ±5 menit diulang. Laptop yang tidur juga menghentikan
   pengindeksan; pada 16–17 Des laptop tidur 4 jam 24 menit.
-- Tabel sumber lain (rawi, Al-Qur'an, matan–syarah, PDF) belum dimanfaatkan.
+- Tabel `book_pdf`, `book_shorts`, `external_links`, dan `user_comments` belum
+  dimanfaatkan. Perawi, Al-Qur'an, dan matan–syarah sudah.
+- Pemetaan matan–syarah di sumber memuat beberapa kitab syarah yang tidak ada di
+  katalog; tautannya dilewati.
 - Kategori Syamilah datar. Data sumber hanya memiliki 1 kategori tingkat 1 ("Piss-Ktb")
   yang induknya tidak dapat ditentukan, sehingga tidak ada hierarki yang bisa
   dibangun. 61 kategori tanpa kitab disembunyikan dari daftar.
@@ -65,7 +73,14 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 
 - Mode akar kata eksperimental (tanpa kamus morfologi).
 - CSP memakai `'unsafe-inline'` untuk skrip.
-- Passkey belum ada; antarmuka hanya bahasa Indonesia (pengaturan bahasa UI belum ada).
+- Antarmuka hanya bahasa Indonesia; pengaturan bahasa UI belum ada.
+- Passkey hanya aktif bila `PUBLIC_BASE_URL` berupa nama host (mis. `localhost`), karena
+  WebAuthn menolak alamat IP. Status tantangan disimpan di memori proses (perlu
+  penyimpanan bersama bila backend multi-instance).
+- Konten halaman yang dialirkan (streaming) sempat ada dua kali di DOM selama satu frame:
+  React 19 menunda pemasangannya (`$RB`). Ini perilaku bawaan, bukan bug. Tes Playwright
+  menunggu sampai pemasangan selesai (`open()` di `e2e/shamela.spec.ts`). Di tab yang
+  tidak terlihat, salinan tersembunyi itu bertahan sampai tab terlihat.
 - Rate limit & cache in-process → perlu Valkey bila backend multi-instance.
 - (Selesai 18 Des) ESLint terpasang: `npm run lint` = `tsc --noEmit && eslint .`,
   0 error/peringatan.

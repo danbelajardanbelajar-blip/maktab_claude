@@ -22,6 +22,8 @@ interface Idx {
   source?: {
     kind: string; path: string; read_only: boolean; books: number; pages_total: number | null;
     indexed_pages: number; last_rowid: number; max_rowid: number; done: boolean; lean: boolean;
+    extended?: boolean;
+    pending?: { dir: string; extended: boolean } | null;
   } | null;
 }
 
@@ -83,10 +85,21 @@ function SourceIndex({ data, src, job }: { data: Idx; src: NonNullable<Idx["sour
       <PageTitle title="Indeks pencarian" subtitle={`Sumber: Maktabah Syamilah (baca-saja) · ${src.path}`} actions={
         <>
           <Button onClick={() => job("shamela_index")}>Lanjutkan pengindeksan</Button>
+          {!src.extended && !src.pending ? (
+            <Button onClick={() => { if (window.confirm("Bangun indeks diperluas (harakat persis, stem, akar)? Ukurannya ±35 GB dan butuh beberapa jam; indeks lama tetap melayani pencarian sampai selesai.")) void job("shamela_rebuild", { extended: true }); }}>
+              Bangun indeks diperluas
+            </Button>
+          ) : null}
           <Button onClick={() => job("index_optimize")}>Optimasi segmen</Button>
           <Button variant="primary" onClick={() => { if (window.confirm("Hapus indeks dan bangun ulang dari awal? Selama proses, pencarian hanya mencakup halaman yang sudah terindeks.")) void job("shamela_index", { reset: true }); }}>Bangun ulang dari awal</Button>
         </>
       } />
+      {src.pending ? (
+        <Alert tone="info">
+          Indeks {src.pending.extended ? "diperluas (harakat persis, stem, akar)" : "baru"} sedang dibangun di <code>{src.pending.dir}</code>. Indeks aktif tetap
+          melayani pencarian; setelah selesai, indeks baru otomatis dipakai. Pantau di <Link href="/admin/jobs" className="underline">Pekerjaan latar</Link>.
+        </Alert>
+      ) : null}
       {!src.done ? (
         <Alert tone="info">
           Pengindeksan belum selesai: {pct.toFixed(1)}% ({fmtNumber(src.indexed_pages)} halaman). Kitab yang sudah terindeks langsung dapat dicari.
@@ -100,7 +113,11 @@ function SourceIndex({ data, src, job }: { data: Idx; src: NonNullable<Idx["sour
         <Stat label="Halaman terindeks" value={fmtNumber(src.indexed_pages)} hint={src.pages_total ? `dari ${fmtNumber(src.pages_total)}` : undefined} />
         <Stat label="Kitab di sumber" value={fmtNumber(src.books)} />
         <Stat label="Ukuran indeks" value={fmtBytes(data.bytes)} hint={`${data.segments} segmen Tantivy`} />
-        <Stat label="Profil indeks" value={src.lean ? "Ramping" : "Lengkap"} hint={src.lean ? "Mode Normal; teks dibaca dari sumber" : undefined} />
+        <Stat
+          label="Profil indeks"
+          value={src.extended ? "Diperluas" : src.lean ? "Ramping" : "Lengkap"}
+          hint={src.extended ? "Normal, harakat persis, stem, akar" : src.lean ? "Mode Normal; teks dibaca dari sumber" : undefined}
+        />
       </div>
       <p className="text-sm text-muted">
         Basis data sumber dibuka baca-saja dan tidak pernah diubah. Indeks dapat dibangun ulang kapan saja dari sumber;

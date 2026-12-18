@@ -47,7 +47,7 @@ berkas sumber berubah.
 Tabel lain (`pages_fts`, `rowa`, `quran_*`, `matn_sharh_*`, `book_pdf`, dsb.) belum
 dipakai.
 
-## Indeks pencarian (profil ramping)
+## Indeks pencarian (profil ramping & diperluas)
 
 Mesin pencarian MAKTAB (Tantivy, analyzer Arab yang sama dengan highlighter) membangun
 indeks di `DATA_DIR/shamela/index`. Profil **ramping** dipilih karena ukuran koleksi
@@ -60,8 +60,18 @@ indeks di `DATA_DIR/shamela/index`. Profil **ramping** dipilih karena ukuran kol
 - Fitur yang didukung: mode Normal (abaikan harakat), penyatuan huruf, klitik, frasa,
   Boolean, NEAR/ONEAR, awalan/akhiran/infiks, fuzzy, did-you-mean, faset (kitab,
   pengarang, kategori, abad wafat).
-- Belum tersedia: mode "harakat persis", stem, dan akar kata. API menolak mode-mode ini
-  dengan pesan jelas, dan UI menyembunyikannya.
+- Profil **diperluas** (`lean-ext`) juga mengisi field harakat persis, stem, dan akar
+  kata, tetap tanpa salinan teks. Perkiraan ±35 GB.
+  - Dibangun lewat job `shamela_rebuild` (Admin → Indeks: "Bangun indeks diperluas",
+    atau CLI `maktab-server shamela-rebuild`).
+  - Pembangunan berjalan di direktori baru `index-ext-…` sementara indeks lama tetap
+    melayani pencarian.
+  - Setelah selesai, kamus kata terbalik dibuat, indeks dipanaskan, lalu ditukar secara
+    atomik (berkas `ACTIVE`). Indeks lama dihapus.
+  - Bila server mati di tengah jalan, pembangunan berlanjut otomatis (berkas `PENDING`
+    + payload commit).
+- Selama indeks aktif masih ramping, mode harakat persis, stem, dan akar ditolak API
+  dengan pesan jelas dan disembunyikan di UI (`/api/settings` → `source.modes`).
 
 ### Pengindeksan bertahap, dapat dijeda dan dilanjutkan
 
@@ -89,8 +99,21 @@ Kamus ini berisi semua term unik yang dibalik per huruf, disimpan sebagai FST.
 
 ```bash
 python scripts/smoke_shamela.py http://127.0.0.1:8180 D:/db/maktabah.db
-cd frontend && E2E_SOURCE=shamela E2E_BASE_URL=http://127.0.0.1:3180 npx playwright test
+cd frontend && E2E_SOURCE=shamela E2E_BASE_URL=http://localhost:3180 npx playwright test
 ```
+
+## Al-Qur'an, perawi hadis, matan–syarah
+
+| Tabel sumber | Dipakai sebagai |
+|---|---|
+| `quran_surah`, `quran_ayah` | `/quran` (daftar surah, cari ayat), `/quran/{surah}` (baca, jangkar `#ayah-N`) |
+| `rowa` | `/narrators` (daftar, saringan tingkatan, cari), `/narrators/{id}` (biografi, guru, murid) |
+| `matn_sharh_pages` | Tautan "Syarah:" / "Matan:" di atas teks pembaca (dua arah, baris ganda diabaikan) |
+
+Data ini kecil (±15 ribu baris), jadi dimuat ke memori saat start dan diberi indeks
+pencarian MAKTAB di memori dengan profil lengkap. Hasilnya, pencarian ayat dan perawi
+mendukung semua mode (termasuk harakat persis dan akar) meskipun indeks kitab masih
+ramping.
 
 ## Data pengguna
 

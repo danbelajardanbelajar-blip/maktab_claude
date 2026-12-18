@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0 — 2026-12-18
+
+### Ditambahkan
+- **Al-Qur'an** (114 surah, 6.236 ayat) dan **perawi hadis** (8.858) dari `maktabah.db`:
+  - halaman baca, daftar, dan biografi (guru & murid);
+  - pencarian dengan mesin MAKTAB di memori (semua mode, sorotan pada teks asli).
+- **Tautan matan ↔ syarah** di pembaca (`matn_sharh_pages`, dua arah).
+- **Passkey (WebAuthn)**: daftar & hapus di tab "Keamanan", login tanpa kata sandi.
+  Memakai webauthn-rs 0.6 (murni Rust). Migrasi `0004_passkeys.sql`.
+- **Profil indeks diperluas** (`lean-ext`: harakat persis, stem, akar), dibangun ke
+  direktori baru lalu ditukar atomik tanpa henti layanan dan dapat dilanjutkan.
+  CLI `shamela-rebuild`, job `shamela_rebuild`.
+- Infiks (`*kata*`) lewat kamus kata terbalik.
+- Header menampilkan menu Al-Qur'an & Perawi untuk sumber Syamilah (breakpoint lg).
+  Sitemap memuat surah & perawi.
+
+### Diubah
+- Peluncur: alamat situs `http://localhost:3180`, karena WebAuthn menolak alamat IP.
+
+### Diperbaiki
+- Tes Playwright yang flaky: menunggu pemasangan konten streaming React (`$RB`) selesai.
+- Luapan horizontal: formulir cari Al-Qur'an pada 320 px, menu header pada 768 px.
+
 ## 0.2.4 — 2026-12-18
 
 ### Ditambahkan

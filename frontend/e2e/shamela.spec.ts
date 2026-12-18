@@ -7,13 +7,26 @@ import { expect, test, type Page } from "@playwright/test";
 const EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
 
+/**
+ * Buka halaman lalu tunggu React selesai memasang konten yang dialirkan
+ * (streaming). React menunda pemasangan ke frame berikutnya (antrean $RB);
+ * sebelum itu konten sempat ada di wadah tersembunyi dan di halaman sekaligus.
+ */
+async function open(page: Page, url: string) {
+  await page.goto(url);
+  await page.waitForFunction(() => {
+    const w = window as unknown as { $RB?: unknown[] };
+    return !w.$RB || w.$RB.length === 0;
+  });
+}
+
 async function search(page: Page, q: string) {
-  await page.goto("/search?q=" + encodeURIComponent(q));
+  await open(page, "/search?q=" + encodeURIComponent(q));
   await expect(page.getByText(/segmen cocok/)).toBeVisible();
 }
 
 test("beranda menampilkan statistik koleksi Syamilah", async ({ page }) => {
-  await page.goto("/");
+  await open(page, "/");
   const stats = page.getByRole("region", { name: "Statistik koleksi" });
   await expect(stats).toContainText("30.725");
   await expect(stats).toContainText("Halaman");
@@ -45,7 +58,7 @@ test("judul kitab yang cocok tampil di atas hasil isi", async ({ page }) => {
 });
 
 test("pencarian lanjutan hanya menawarkan mode yang didukung indeks", async ({ page }) => {
-  await page.goto("/advanced");
+  await open(page, "/advanced");
   const modes = page.getByRole("radiogroup", { name: "Mode pencocokan" });
   await expect(modes).toContainText("Abaikan harakat");
   await expect(modes).not.toContainText("Akar kata");
@@ -67,7 +80,7 @@ test("akhiran memakai kamus kata terbalik (cepat)", async ({ request }) => {
 });
 
 test("halaman kitab menampilkan kartu kitab dan edisi Syamilah", async ({ page }) => {
-  await page.goto("/books/4552");
+  await open(page, "/books/4552");
   await expect(page.getByText("Kartu kitab")).toBeVisible();
   await expect(page.getByText("Edisi Maktabah Syamilah").first()).toBeVisible();
   await page.getByRole("link", { name: /Mulai membaca/ }).click();
@@ -79,7 +92,7 @@ test("aksesibilitas & tanpa luapan horizontal (320, 768, 1024 px)", async ({ pag
   for (const w of [320, 768, 1024])
   for (const url of ["/", "/search?q=" + encodeURIComponent("بيع العينة"), "/books/4552", "/quran", "/quran/1", "/narrators", "/narrators/100"]) {
     await page.setViewportSize({ width: w, height: 800 });
-    await page.goto(url);
+    await open(page, url);
     await page.waitForLoadState("networkidle");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `${url} @${w}`).toBeLessThanOrEqual(1);
@@ -97,12 +110,12 @@ test("daftar kitab dapat difilter lewat kartu kitab (penerbit)", async ({ reques
 });
 
 test("Al-Qur'an: daftar surah, baca surah, cari ayat dengan sorotan", async ({ page }) => {
-  await page.goto("/quran");
+  await open(page, "/quran");
   await expect(page.getByRole("link", { name: /البقرة/ })).toBeVisible();
-  await page.goto("/quran/1");
+  await open(page, "/quran/1");
   await expect(page.getByRole("heading", { name: /الفاتحة/ })).toBeVisible();
   await expect(page.locator("main #ayah-7")).toBeVisible();
-  await page.goto("/quran?q=" + encodeURIComponent('"الصراط المستقيم"'));
+  await open(page, "/quran?q=" + encodeURIComponent('"الصراط المستقيم"'));
   await expect(page.getByText(/ayat cocok/)).toBeVisible();
   await expect(page.locator("mark.hl").first()).toBeVisible();
   // Harakat persis: tanpa harakat tidak cocok dengan teks berharakat.
@@ -111,19 +124,19 @@ test("Al-Qur'an: daftar surah, baca surah, cari ayat dengan sorotan", async ({ p
 });
 
 test("perawi: cari, saring tingkatan, buka biografi dengan guru & murid", async ({ page }) => {
-  await page.goto("/narrators?q=" + encodeURIComponent("الزهري"));
+  await open(page, "/narrators?q=" + encodeURIComponent("الزهري"));
   await expect(page.getByText(/perawi$/).first()).toBeVisible();
   await page.locator("main a[href^='/narrators/']").first().click();
   await expect(page.getByRole("heading", { name: /Guru/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Murid/ })).toBeVisible();
-  await page.goto("/narrators");
+  await open(page, "/narrators");
   await page.getByRole("navigation", { name: "Saring menurut tingkatan" }).getByRole("link").nth(1).click();
   await expect(page).toHaveURL(/rank=/);
 });
 
 test("pembaca menampilkan tautan matan → syarah", async ({ page, request }) => {
   const p = await (await request.get("/api/editions/1681/page?seq=9")).json();
-  await page.goto(`/read/${p.id}`);
+  await open(page, `/read/${p.id}`);
   const nav = page.getByRole("navigation", { name: "Halaman terkait matan dan syarah" });
   await expect(nav).toBeVisible();
   await nav.getByRole("link").first().click();
@@ -134,7 +147,7 @@ test.describe("koleksi pribadi untuk kitab Syamilah", () => {
   test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
 
   test("simpan kitab ke koleksi baru, tampil di halaman koleksi, lalu dihapus", async ({ page }) => {
-    await page.goto("/login?next=/books/4552");
+    await open(page, "/login?next=/books/4552");
     await page.getByLabel("Email").fill(EMAIL);
     await page.getByLabel("Kata sandi").fill(PASSWORD);
     await page.getByRole("button", { name: "Masuk", exact: true }).click();
@@ -149,7 +162,7 @@ test.describe("koleksi pribadi untuk kitab Syamilah", () => {
     const mine = (await (await page.request.get("/api/me/collections?book=4552")).json()) as { id: number; name: string; has_book: boolean }[];
     const col = mine.find((c) => c.name === name)!;
     expect(col.has_book).toBe(true);
-    await page.goto(`/collections/${col.id}`);
+    await open(page, `/collections/${col.id}`);
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await page.getByRole("button", { name: /dari koleksi/ }).first().click();
     await expect(page.getByText("Koleksi ini masih kosong")).toBeVisible();
@@ -174,7 +187,7 @@ test.describe("passkey (WebAuthn)", () => {
       options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
     });
 
-    await page.goto("/login?next=/me?tab=security");
+    await open(page, "/login?next=/me?tab=security");
     await page.getByLabel("Email").fill(EMAIL);
     await page.getByLabel("Kata sandi").fill(PASSWORD);
     await page.getByRole("button", { name: "Masuk", exact: true }).click();
@@ -188,7 +201,7 @@ test.describe("passkey (WebAuthn)", () => {
     const csrf = (await page.context().cookies()).find((c) => c.name === "mk_csrf")?.value ?? "";
     await page.request.post("/api/auth/logout", { headers: { "X-CSRF-Token": csrf } });
     await page.context().clearCookies();
-    await page.goto("/login?next=/me?tab=security");
+    await open(page, "/login?next=/me?tab=security");
     await page.getByRole("button", { name: "Masuk dengan passkey" }).click();
     await expect(page.getByRole("heading", { name: "Passkey" })).toBeVisible();
     await expect(page.getByText(/terakhir dipakai/)).toBeVisible();
@@ -204,7 +217,7 @@ test.describe("administrator (sumber baca-saja)", () => {
   test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
 
   test("panel indeks menampilkan sumber Syamilah dan menu isi disembunyikan", async ({ page }) => {
-    await page.goto("/login?next=/admin/index");
+    await open(page, "/login?next=/admin/index");
     await page.getByLabel("Email").fill(EMAIL);
     await page.getByLabel("Kata sandi").fill(PASSWORD);
     await page.getByRole("button", { name: "Masuk", exact: true }).click();
@@ -214,5 +227,9 @@ test.describe("administrator (sumber baca-saja)", () => {
     await expect(nav).toContainText("Indeks pencarian");
     await expect(nav).not.toContainText("Import & ekspor");
     await expect(nav).not.toContainText("Buku & edisi");
+    // Status pembangunan indeks baru ditampilkan bila sedang berjalan.
+    const idx = await (await page.request.get("/api/admin/index")).json();
+    if (idx.source?.pending) await expect(page.getByText(/sedang dibangun/)).toBeVisible();
+    else if (!idx.source?.extended) await expect(page.getByRole("button", { name: "Bangun indeks diperluas" })).toBeVisible();
   });
 });
