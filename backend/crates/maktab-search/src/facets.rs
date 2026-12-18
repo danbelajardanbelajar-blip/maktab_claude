@@ -6,6 +6,15 @@
 //! jatuh ke HashMap bila nilai maksimum kolom terlalu besar. Halaman unik
 //! dihitung langsung untuk segmen tanpa lapisan (1 segmen = 1 halaman); HashSet
 //! hanya dipakai untuk segmen berlapis (matan/syarah/hasyiah).
+//!
+//! Semua field faset adalah metadata tingkat edisi (buku, pengarang, kategori,
+//! bahasa, …): nilainya sama untuk setiap segmen satu edisi, dan segmen satu
+//! edisi tersimpan berurutan dalam satu segmen indeks. Karena itu kolektor
+//! hanya membaca `edition_id` per dokumen dan menghitung *rangkaian* dokumen
+//! berurutan dengan edisi yang sama; kesepuluh kolom faset dibaca sekali per
+//! rangkaian (dari dokumen pertamanya) lalu ditambah sepanjang rangkaian.
+//! Hasilnya persis sama dengan membaca semua kolom per dokumen, tetapi untuk
+//! kata umum (jutaan kecocokan) jauh lebih cepat.
 
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -63,14 +72,14 @@ impl Counter {
         if max < DENSE_LIMIT { Counter::Dense(vec![0; max as usize + 1]) } else { Counter::Sparse(HashMap::new()) }
     }
     #[inline]
-    fn add(&mut self, v: u64) {
+    fn add_n(&mut self, v: u64, n: u64) {
         match self {
             Counter::Dense(a) => {
                 if let Some(x) = a.get_mut(v as usize) {
-                    *x += 1;
+                    *x += n as u32;
                 }
             }
-            Counter::Sparse(m) => *m.entry(v).or_default() += 1,
+            Counter::Sparse(m) => *m.entry(v).or_default() += n,
         }
     }
     fn into_pairs(self) -> Vec<(u64, u64)> {
@@ -84,6 +93,9 @@ impl Counter {
 pub struct FacetSegment {
     enabled: bool,
     cols: Vec<Option<(Column<u64>, Counter)>>,
+    edition: Option<Column<u64>>,
+    /// Rangkaian aktif: (edition_id, dokumen pertama, jumlah dokumen).
+    run: Option<(u64, DocId, u64)>,
     page: Option<Column<u64>>,
     layer: Option<Column<u64>>,
     plain_pages: usize,
@@ -104,7 +116,17 @@ impl Collector for FacetCollector {
 
     fn for_segment(&self, _ord: SegmentOrdinal, reader: &SegmentReader) -> tantivy::Result<FacetSegment> {
         if !self.enabled {
-            return Ok(FacetSegment { enabled: false, cols: vec![], page: None, layer: None, plain_pages: 0, layered_pages: HashSet::new(), capped: false });
+            return Ok(FacetSegment {
+                enabled: false,
+                cols: vec![],
+                edition: None,
+                run: None,
+                page: None,
+                layer: None,
+                plain_pages: 0,
+                layered_pages: HashSet::new(),
+                capped: false,
+            });
         }
         let ff = reader.fast_fields();
         let cols = FACET_FIELDS
@@ -121,8 +143,11 @@ impl Collector for FacetCollector {
         Ok(FacetSegment {
             enabled: true,
             cols,
+            edition: ff.u64("edition_id").ok(),
+            run: None,
             page: ff.u64("page_id").ok(),
-            layer: ff.u64("layer").ok(),
+            // Koleksi tanpa lapisan sama sekali (mis. Syamilah): kolom tidak perlu dibaca.
+            layer: ff.u64("layer").ok().filter(|c| c.max_value() > 0),
             plain_pages: 0,
             layered_pages: HashSet::new(),
             capped: false,
@@ -182,10 +207,16 @@ impl SegmentCollector for FacetSegment {
         if !self.enabled {
             return;
         }
-        for (col, counter) in self.cols.iter_mut().flatten() {
-            for v in col.values_for_doc(doc) {
-                counter.add(v);
-            }
+        match self.edition.as_ref().and_then(|c| c.first(doc)) {
+            Some(ed) => match &mut self.run {
+                Some((cur, _, n)) if *cur == ed => *n += 1,
+                _ => {
+                    self.flush_run();
+                    self.run = Some((ed, doc, 1));
+                }
+            },
+            // Tanpa kolom edisi: baca semua kolom per dokumen.
+            None => self.add_doc(doc, 1),
         }
         let layer = self.layer.as_ref().and_then(|l| l.first(doc)).unwrap_or(0);
         if layer == 0 {
@@ -200,11 +231,30 @@ impl SegmentCollector for FacetSegment {
         }
     }
 
-    fn harvest(self) -> Option<FacetFruit> {
+    fn harvest(mut self) -> Option<FacetFruit> {
         if !self.enabled {
             return None;
         }
+        self.flush_run();
         let counts = self.cols.into_iter().map(|c| c.map(|(_, counter)| counter.into_pairs()).unwrap_or_default()).collect();
         Some(FacetFruit { counts, plain_pages: self.plain_pages, layered_pages: self.layered_pages, capped: self.capped })
+    }
+}
+
+impl FacetSegment {
+    /// Tambahkan nilai faset dokumen `doc`, dikalikan `n` (panjang rangkaian).
+    #[inline]
+    fn add_doc(&mut self, doc: DocId, n: u64) {
+        for (col, counter) in self.cols.iter_mut().flatten() {
+            for v in col.values_for_doc(doc) {
+                counter.add_n(v, n);
+            }
+        }
+    }
+
+    fn flush_run(&mut self) {
+        if let Some((_, first, n)) = self.run.take() {
+            self.add_doc(first, n);
+        }
     }
 }

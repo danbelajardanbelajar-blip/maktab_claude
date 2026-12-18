@@ -16,12 +16,15 @@ Dilaporkan secara transparan sesuai prinsip proyek.
    pengembangan. Wajib diuji di staging sebelum produksi.
 5. **Google Sign-In** belum diuji ujung-ke-ujung (butuh kredensial OAuth). Passkey sudah
    diuji ujung-ke-ujung dengan authenticator virtual Chrome.
-6. **Import PDF** membutuhkan `pdftotext` (ada di image Docker, tidak di mesin dev);
-   **import SQLite** belum diuji dengan berkas nyata.
+6. **Import PDF** membutuhkan `pdftotext` (ada di image Docker, tidak di mesin dev).
+   Import SQLite sudah diuji dengan berkas nyata (tes Rust + Playwright lewat UI admin).
 7. Evaluasi relevansi otomatis (known-item) sudah dilakukan untuk koleksi Syamilah
    (lihat BENCHMARK_RESULTS.md). Evaluasi topikal dengan penilai manusia (NDCG) belum.
-8. Uji Playwright untuk alur import UI & fitur pembaca (highlight/catatan dari seleksi)
-   baru diuji manual/sebagian.
+8. (Selesai 19 Des) Highlight & catatan dari teks terpilih dan alur import SQLite lewat UI
+   kini punya tes Playwright.
+9. **INP halaman pencarian di HP 240–256 ms** (target < 200 ms) pada pengukuran 19 Des;
+   18 Des masih 184 ms. Kenaikan sudah terlihat sebelum perubahan CSP; penyebabnya belum
+   diketahui. Perlu diukur ulang dan diprofilkan setelah pembangunan indeks selesai.
 
 ## Koleksi Syamilah (`SHAMELA_DB`)
 
@@ -72,7 +75,13 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 ## Keterbatasan desain saat ini
 
 - Mode akar kata eksperimental (tanpa kamus morfologi).
-- CSP memakai `'unsafe-inline'` untuk skrip.
+- CSP skrip memakai nonce per permintaan (`src/proxy.ts`), tanpa `'unsafe-inline'`. Ada
+  dua konsekuensi:
+  - Setiap rute kini prerender parsial (lubang dinamis `RequestTime` di layout akar),
+    sehingga tidak ada lagi halaman HTML statis penuh.
+  - Hash dua skrip inline cangkang statis (tema dan penanda waktu React) ditulis di
+    kode. Bila React mengubah isi skripnya, tes CSP dan `bench/csp-check.mjs` akan gagal.
+  `'unsafe-inline'` untuk **gaya** masih ada (atribut `style` React).
 - Antarmuka hanya bahasa Indonesia; pengaturan bahasa UI belum ada.
 - Passkey hanya aktif bila `PUBLIC_BASE_URL` berupa nama host (mis. `localhost`), karena
   WebAuthn menolak alamat IP. Status tantangan disimpan di memori proses (perlu
@@ -87,4 +96,5 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 - `next start` memperingatkan konfigurasi `output: standalone`; produksi memakai
   `node .next/standalone/server.js` (Dockerfile frontend sudah demikian).
 - OCR tidak termasuk (hanya dirancang sebagai pipeline terpisah).
-- Visual regression berbasis snapshot belum ada.
+- Regresi visual (`e2e/visual.spec.ts`) memakai snapshot Windows (`*-win32.png`) dan data
+  Syamilah. Di OS lain snapshot harus dibuat ulang (`--update-snapshots`).

@@ -11,12 +11,15 @@ if (existsSync(".env.test.local")) {
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3001";
 
-// E2E_SOURCE=shamela → hanya uji koleksi Syamilah; selain itu uji data contoh PostgreSQL.
+// E2E_SOURCE=shamela → uji koleksi Syamilah (+ regresi visual, yang butuh data
+// tetap); selain itu uji data contoh PostgreSQL.
 const SHAMELA = process.env.E2E_SOURCE === "shamela";
 
 export default defineConfig({
   testDir: "./e2e",
-  ...(SHAMELA ? { testMatch: ["shamela.spec.ts"] } : { testIgnore: ["shamela.spec.ts"] }),
+  ...(SHAMELA ? { testMatch: ["shamela.spec.ts", "visual.spec.ts"] } : { testIgnore: ["shamela.spec.ts", "visual.spec.ts"] }),
+  // Snapshot visual per platform (font & antialiasing berbeda antar-OS).
+  snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}-{projectName}-{platform}{ext}",
   timeout: 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

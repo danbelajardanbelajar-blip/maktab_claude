@@ -760,8 +760,75 @@ fn safe_ident(s: &str) -> anyhow::Result<String> {
     Ok(format!("\"{s}\""))
 }
 
+/// Nama kolom yang lazim untuk teks, jilid, halaman, catatan kaki, judul, dan
+/// urutan (dipakai untuk menebak pemetaan yang tidak diisi).
+const TEXT_COLS: &[&str] = &["text", "content", "body", "nass", "matn", "page_text", "txt"];
+const VOL_COLS: &[&str] = &["volume", "vol", "part", "juz", "jilid"];
+const PAGE_COLS: &[&str] = &["page", "page_no", "page_number", "pg", "hal", "halaman"];
+const FOOT_COLS: &[&str] = &["footnote", "footnotes", "foot", "notes", "hamesh", "hamish"];
+const HEAD_COLS: &[&str] = &["heading", "title", "chapter", "bab", "toc"];
+const ORDER_COLS: &[&str] = &["seq", "ord", "position", "id"];
+
+/// Lengkapi pemetaan. Nilai kosong (formulir mengirim "" untuk isian yang
+/// dikosongkan) dianggap tidak diisi. Tabel & kolom teks yang tidak diisi
+/// ditebak dari nama; kolom opsional ditebak hanya bila tidak satu pun diisi.
+pub fn sqlite_resolve_mapping(conn: &rusqlite::Connection, m: &SqliteMapping) -> anyhow::Result<SqliteMapping> {
+    let opt = |v: &Option<String>| v.as_ref().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    let mut out = SqliteMapping {
+        table: m.table.trim().to_owned(),
+        text_column: m.text_column.trim().to_owned(),
+        volume_column: opt(&m.volume_column),
+        page_column: opt(&m.page_column),
+        footnote_column: opt(&m.footnote_column),
+        heading_column: opt(&m.heading_column),
+        order_by: opt(&m.order_by),
+    };
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<_, _>>()?;
+    let columns = |t: &str| -> anyhow::Result<Vec<String>> {
+        let mut st = conn.prepare("SELECT name FROM pragma_table_info(?1)")?;
+        let v = st.query_map([t], |r| r.get::<_, String>(0))?.collect::<Result<_, _>>()?;
+        Ok(v)
+    };
+    let find = |cols: &[String], names: &[&str]| names.iter().find_map(|n| cols.iter().find(|c| c.eq_ignore_ascii_case(n)).cloned());
+    if out.table.is_empty() {
+        out.table = tables
+            .iter()
+            .find(|t| {
+                let cols = columns(t).unwrap_or_default();
+                if out.text_column.is_empty() { find(&cols, TEXT_COLS).is_some() } else { cols.iter().any(|c| *c == out.text_column) }
+            })
+            .cloned()
+            .with_context(|| format!("Tidak ada tabel dengan kolom teks ({}); isi pemetaan secara manual. Tabel di berkas: {}", TEXT_COLS.join(", "), tables.join(", ")))?;
+    } else if !tables.iter().any(|t| *t == out.table) {
+        bail!("Tabel '{}' tidak ada di berkas. Tabel yang tersedia: {}", out.table, tables.join(", "));
+    }
+    let cols = columns(&out.table)?;
+    if out.text_column.is_empty() {
+        out.text_column = find(&cols, TEXT_COLS).with_context(|| format!("Kolom teks tidak ditemukan di tabel '{}'. Kolom: {}", out.table, cols.join(", ")))?;
+    }
+    let explicit = [&m.volume_column, &m.page_column, &m.footnote_column, &m.heading_column, &m.order_by].iter().any(|v| opt(v).is_some());
+    if !explicit {
+        out.volume_column = find(&cols, VOL_COLS);
+        out.page_column = find(&cols, PAGE_COLS);
+        out.footnote_column = find(&cols, FOOT_COLS);
+        out.heading_column = find(&cols, HEAD_COLS);
+        out.order_by = find(&cols, ORDER_COLS);
+    }
+    let chosen = [Some(&out.text_column), out.volume_column.as_ref(), out.page_column.as_ref(), out.footnote_column.as_ref(), out.heading_column.as_ref(), out.order_by.as_ref()];
+    for c in chosen.into_iter().flatten() {
+        if !cols.iter().any(|x| x == c) {
+            bail!("Kolom '{c}' tidak ada di tabel '{}'. Kolom: {}", out.table, cols.join(", "));
+        }
+    }
+    Ok(out)
+}
+
 pub fn sqlite_to_book(path: &std::path::Path, m: &SqliteMapping) -> anyhow::Result<ParsedBook> {
     let conn = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let m = &sqlite_resolve_mapping(&conn, m)?;
     let mut cols = vec![safe_ident(&m.text_column)?];
     for c in [&m.volume_column, &m.page_column, &m.footnote_column, &m.heading_column] {
         cols.push(match c {
@@ -804,7 +871,21 @@ pub fn sqlite_to_book(path: &std::path::Path, m: &SqliteMapping) -> anyhow::Resu
         bail!("Tabel SQLite kosong");
     }
     vols.sort_by_key(|v| v.number);
-    Ok(ParsedBook { meta: ImportMeta::default(), volumes: vols, warnings: vec![] })
+    let mut warnings = vec![format!(
+        "Pemetaan SQLite: tabel {}, teks {}, jilid {}, halaman {}, catatan kaki {}, judul {}, urutan {}",
+        m.table,
+        m.text_column,
+        m.volume_column.as_deref().unwrap_or("-"),
+        m.page_column.as_deref().unwrap_or("-"),
+        m.footnote_column.as_deref().unwrap_or("-"),
+        m.heading_column.as_deref().unwrap_or("-"),
+        m.order_by.as_deref().unwrap_or("rowid"),
+    )];
+    let empty = vols.iter().flat_map(|v| &v.pages).filter(|p| p.text.trim().is_empty()).count();
+    if empty > 0 {
+        warnings.push(format!("{empty} baris dengan teks kosong"));
+    }
+    Ok(ParsedBook { meta: ImportMeta::default(), volumes: vols, warnings })
 }
 
 /// Parse berkas apa pun ke `ParsedBook`.
@@ -825,10 +906,7 @@ pub fn parse_file(path: &std::path::Path, bytes: &[u8], format: Format, opts: &P
         Format::Docx => parse_marked_text(&docx_to_marked(bytes)?, opts),
         Format::Epub => epub_to_book(bytes, opts)?,
         Format::Pdf => pdf_to_book(path, opts)?,
-        Format::Sqlite => {
-            let m = opts.sqlite.clone().context("Import SQLite membutuhkan pemetaan tabel/kolom")?;
-            sqlite_to_book(path, &m)?
-        }
+        Format::Sqlite => sqlite_to_book(path, &opts.sqlite.clone().unwrap_or_default())?,
     };
     Ok((book, encoding))
 }
@@ -845,6 +923,75 @@ mod tests {
         assert!(m.contains("## باب & فصل"));
         assert!(m.contains("[[page:5]]"));
         assert!(m.contains("نص عريض"));
+    }
+
+    fn sample_sqlite(name: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("maktab-import-{name}-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        let c = rusqlite::Connection::open(&p).unwrap();
+        c.execute_batch(
+            "CREATE TABLE meta (k TEXT, v TEXT);
+             CREATE TABLE pages (id INTEGER PRIMARY KEY, part INTEGER, page INTEGER, nass TEXT, hamesh TEXT, title TEXT);
+             INSERT INTO pages VALUES (3, 2, 1, 'نص الجزء الثاني', NULL, 'باب ثان');
+             INSERT INTO pages VALUES (1, 1, 1, 'بسم الله الرحمن الرحيم', '(1) حاشية أولى', 'مقدمة');
+             INSERT INTO pages VALUES (2, 1, 2, 'الحمد لله رب العالمين', '', NULL);",
+        )
+        .unwrap();
+        p
+    }
+
+    #[test]
+    fn sqlite_auto_mapping_real_file() {
+        let p = sample_sqlite("auto");
+        let b = sqlite_to_book(&p, &SqliteMapping::default()).unwrap();
+        assert_eq!(b.volumes.len(), 2);
+        let v1 = &b.volumes[0].pages;
+        assert_eq!(v1.len(), 2);
+        assert_eq!(v1[0].text, "بسم الله الرحمن الرحيم");
+        assert_eq!(v1[0].label.as_deref(), Some("1"));
+        assert_eq!(v1[0].footnotes[0].text, "(1) حاشية أولى");
+        assert_eq!(v1[0].headings[0].title, "مقدمة");
+        assert!(v1[1].footnotes.is_empty() && v1[1].headings.is_empty());
+        assert_eq!(b.volumes[1].pages[0].text, "نص الجزء الثاني");
+        assert!(b.warnings[0].contains("tabel pages, teks nass, jilid part"), "{:?}", b.warnings);
+        std::fs::remove_file(&p).ok();
+    }
+
+    #[test]
+    fn sqlite_empty_optional_columns_from_form() {
+        // Formulir mengirim string kosong untuk isian opsional yang dikosongkan.
+        let p = sample_sqlite("form");
+        let m = SqliteMapping {
+            table: "pages".into(),
+            text_column: "nass".into(),
+            volume_column: Some("".into()),
+            page_column: Some("page".into()),
+            footnote_column: Some(" ".into()),
+            heading_column: Some("".into()),
+            order_by: Some("".into()),
+        };
+        let b = sqlite_to_book(&p, &m).unwrap();
+        assert_eq!(b.volumes.len(), 1, "kolom jilid tidak diisi: semua di jilid 1");
+        assert_eq!(b.volumes[0].pages.len(), 3);
+        assert!(b.volumes[0].pages.iter().all(|p| p.footnotes.is_empty()));
+        std::fs::remove_file(&p).ok();
+    }
+
+    #[test]
+    fn sqlite_rejects_unknown_and_unsafe_names() {
+        let p = sample_sqlite("bad");
+        let e = sqlite_to_book(&p, &SqliteMapping { table: "nope".into(), ..Default::default() }).unwrap_err().to_string();
+        assert!(e.contains("Tabel yang tersedia: meta, pages"), "{e}");
+        let bad = SqliteMapping { table: "pages".into(), text_column: "x\"; DROP TABLE pages; --".into(), ..Default::default() };
+        let e = sqlite_to_book(&p, &bad).unwrap_err().to_string();
+        assert!(e.contains("tidak ada di tabel"), "{e}");
+        let e = sqlite_to_book(&p, &SqliteMapping { table: "meta".into(), ..Default::default() }).unwrap_err().to_string();
+        assert!(e.contains("Kolom teks tidak ditemukan"), "{e}");
+        // Berkas tetap utuh (dibuka baca-saja).
+        let c = rusqlite::Connection::open(&p).unwrap();
+        assert_eq!(c.query_row("SELECT count(*) FROM pages", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
+        drop(c);
+        std::fs::remove_file(&p).ok();
     }
 
     #[test]

@@ -23,7 +23,7 @@ const PROFILES = [
   { name: "desktop", viewport: { width: 1440, height: 900 }, cpu: 1, net: null },
   { name: "mobile-4G", viewport: { width: 390, height: 844 }, cpu: 4, net: { latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 } },
 ];
-const RUNS = 3;
+const RUNS = Number(process.env.RUNS ?? 3);
 
 const INIT = () => {
   window.__v = { fcp: 0, lcp: 0, cls: 0, inp: 0 };
@@ -77,8 +77,8 @@ async function interact(page) {
 
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const browser = await chromium.launch();
-for (const prof of PROFILES) {
-  for (const path of PAGES) {
+for (const prof of PROFILES.filter((p) => !process.env.PROFILE || p.name === process.env.PROFILE)) {
+  for (const path of PAGES.filter((p) => !process.env.ONLY || p.startsWith(process.env.ONLY))) {
     const runs = [];
     for (let i = 0; i < RUNS; i++) {
       const ctx = await browser.newContext({ viewport: prof.viewport, locale: "id-ID" });

@@ -212,8 +212,11 @@ export default function ImportWizard() {
                 </Field>
                 {data.format === "sqlite" || opts.format === "sqlite" ? (
                   <>
-                    {["table", "text_column", "volume_column", "page_column", "footnote_column", "heading_column", "order_by"].map((k) => (
-                      <Field key={k} label={`SQLite: ${k}`} htmlFor={k}>
+                    <p className="text-xs text-muted sm:col-span-2">
+                      Pemetaan SQLite: kosongkan untuk deteksi otomatis dari nama tabel & kolom (mis. <code>text</code>/<code>nass</code>, <code>part</code>, <code>page</code>). Pemetaan yang dipakai tampil di peringatan pratinjau.
+                    </p>
+                    {SQLITE_FIELDS.map(([k, label]) => (
+                      <Field key={k} label={label} htmlFor={k}>
                         <input id={k} value={opts.sqlite?.[k] ?? ""} onChange={(e) => setOpts({ ...opts, sqlite: { ...(opts.sqlite ?? {}), [k]: e.target.value } })} className={inputCls} />
                       </Field>
                     ))}
@@ -300,3 +303,13 @@ export default function ImportWizard() {
     </div>
   );
 }
+
+const SQLITE_FIELDS = [
+  ["table", "SQLite: tabel"],
+  ["text_column", "SQLite: kolom teks"],
+  ["volume_column", "SQLite: kolom jilid"],
+  ["page_column", "SQLite: kolom nomor halaman"],
+  ["footnote_column", "SQLite: kolom catatan kaki"],
+  ["heading_column", "SQLite: kolom judul bab"],
+  ["order_by", "SQLite: urutkan menurut kolom"],
+] as const;

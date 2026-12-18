@@ -242,6 +242,114 @@ test.describe("koleksi pribadi untuk kitab Syamilah", () => {
   });
 });
 
+test.describe("highlight & catatan dari teks terpilih", () => {
+  test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
+
+  /** Pilih `len` karakter pertama dari simpul teks panjang pertama di halaman lalu lepaskan mouse. */
+  async function selectText(page: Page, len: number) {
+    const picked = await page.evaluate((len) => {
+      const root = document.querySelector("main article [data-text-root]");
+      if (!root) return "";
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let n: Node | null;
+      while ((n = walker.nextNode())) {
+        const t = n.textContent ?? "";
+        const i = t.search(/\S/);
+        if (i >= 0 && t.length - i > len + 2 && !n.parentElement?.closest("button, mark")) {
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + len);
+          const s = window.getSelection()!;
+          s.removeAllRanges();
+          s.addRange(r);
+          n.parentElement!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          return s.toString();
+        }
+      }
+      return "";
+    }, len);
+    expect(picked.length).toBe(len);
+    return picked;
+  }
+
+  test("sorot teks, tetap ada setelah dimuat ulang, catatan dari seleksi, lalu dihapus", async ({ page }) => {
+    const url = "/books/4552/editions/syamilah/volume/2/page/18";
+    await open(page, "/login?next=" + encodeURIComponent(url));
+    await page.getByLabel("Email").fill(EMAIL);
+    await page.getByLabel("Kata sandi").fill(PASSWORD);
+    await page.getByRole("button", { name: "Masuk", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(url + "$"));
+    await page.locator("main article [data-text-root]").first().waitFor();
+    await page.waitForFunction(() => !(window as unknown as { $RB?: unknown[] }).$RB?.length);
+
+    // Highlight hijau dari seleksi.
+    const quote = await selectText(page, 12);
+    const bar = page.getByRole("toolbar", { name: "Aksi teks terpilih" });
+    await expect(bar).toBeVisible();
+    await bar.getByRole("button", { name: "Highlight green" }).click();
+    const mark = page.locator("main article mark.user-hl-green");
+    await expect(mark).toHaveCount(1);
+    await expect(mark).toHaveText(quote);
+
+    // Tersimpan di server dengan offset yang sama: tampil lagi setelah dimuat ulang.
+    await open(page, url);
+    await expect(page.locator("main article mark.user-hl-green")).toHaveText(quote);
+
+    // Catatan dari seleksi (prompt diisi lewat dialog).
+    const noteBody = `catatan e2e ${Date.now() % 100000}`;
+    page.once("dialog", (d) => d.accept(noteBody));
+    await selectText(page, 8);
+    await page.getByRole("toolbar", { name: "Aksi teks terpilih" }).getByRole("button", { name: "Catatan", exact: true }).click();
+    await expect(page.getByText("Catatan disimpan")).toBeVisible();
+
+    // Panel catatan menampilkan keduanya.
+    await page.getByRole("button", { name: "Catatan & kutipan" }).click();
+    const panel = page.getByRole("complementary").or(page.getByRole("dialog")).filter({ hasText: "Highlight" }).first();
+    await expect(panel.getByText(noteBody)).toBeVisible();
+    await expect(panel.getByText(quote)).toBeVisible();
+
+    // Hapus highlight lewat panel (konfirmasi).
+    page.once("dialog", (d) => d.accept());
+    await panel.getByRole("button", { name: "Hapus highlight" }).click();
+    await expect(page.locator("main article mark.user-hl-green")).toHaveCount(0);
+
+    // Bersihkan catatan uji lewat API.
+    const csrf = (await page.context().cookies()).find((c) => c.name === "mk_csrf")?.value ?? "";
+    const notes = (await (await page.request.get("/api/me/notes")).json()) as { items?: { id: number; body: string }[] } | { id: number; body: string }[];
+    const list = Array.isArray(notes) ? notes : (notes.items ?? []);
+    const mine = list.filter((n) => n.body === noteBody);
+    expect(mine.length).toBe(1);
+    for (const n of mine) {
+      expect((await page.request.delete(`/api/me/notes/${n.id}`, { headers: { "X-CSRF-Token": csrf } })).ok()).toBeTruthy();
+    }
+    const hls = (await (await page.request.get("/api/me/highlights")).json()) as { items?: { quote: string }[] } | { quote: string }[];
+    const hlList = Array.isArray(hls) ? hls : (hls.items ?? []);
+    expect(hlList.filter((h) => h.quote === quote).length).toBe(0);
+  });
+});
+
+test.describe("keamanan: Content-Security-Policy", () => {
+  test("tanpa 'unsafe-inline' untuk skrip, nonce berbeda tiap permintaan, tanpa pelanggaran", async ({ page, request }) => {
+    const a = (await request.get("/books")).headers()["content-security-policy"] ?? "";
+    const b = (await request.get("/books")).headers()["content-security-policy"] ?? "";
+    const script = a.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
+    expect(script).toContain("'nonce-");
+    expect(script).not.toContain("unsafe-inline");
+    expect(a).not.toBe(b);
+    const violations: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error" && /Content Security Policy/i.test(m.text())) violations.push(m.text());
+    });
+    for (const url of ["/", "/books/4552/editions/syamilah/volume/2/page/18", "/login", "/help/search"]) {
+      await open(page, url);
+    }
+    // Navigasi klien & interaksi tetap berjalan (skrip terhidrasi).
+    await page.getByRole("link", { name: "Koleksi" }).first().click();
+    await expect(page).toHaveURL(/\/books/);
+    expect(violations).toEqual([]);
+  });
+});
+
 test.describe("passkey (WebAuthn)", () => {
   test.skip(!EMAIL || !PASSWORD, "Set E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD di .env.test.local");
 

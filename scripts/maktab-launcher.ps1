@@ -256,7 +256,8 @@ function Invoke-Start {
         Write-Ok "siap"
     }
 
-    # --- Browser
+    # --- Browser (MAKTAB_NO_BROWSER=1: jangan buka browser, mis. saat restart otomatis)
+    if ($env:MAKTAB_NO_BROWSER) { Write-Info "Aplikasi: $WebUrl" } else {
     Write-Step "Membuka $WebUrl di Chrome"
     $chrome = @(
         (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
@@ -265,6 +266,7 @@ function Invoke-Start {
     ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
     if ($chrome) { Start-Process -FilePath $chrome -ArgumentList $WebUrl }
     else { Write-Info "Chrome tidak ditemukan - membuka browser bawaan"; Start-Process $WebUrl }
+    }
 
     $adminLine = Select-String -Path (Join-Path $Backend '.env') -Pattern '^BOOTSTRAP_ADMIN_EMAIL=(.+)$' | Select-Object -First 1
     Write-Host ""

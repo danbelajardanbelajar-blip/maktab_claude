@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Amiri, Inter, Noto_Naskh_Arabic, Scheherazade_New, Source_Sans_3, Source_Serif_4 } from "next/font/google";
 import { Footer, Header } from "@/components/header";
 import { ToastProvider, UserProvider } from "@/components/providers";
+import { themeScript } from "@/lib/theme-script";
 import "./globals.css";
 
 // "optional": tanpa pertukaran font setelah tampil (CLS), font asli dipakai dari cache pada kunjungan berikutnya.
@@ -31,8 +33,6 @@ export const viewport: Viewport = {
   ],
 };
 
-// Diterapkan sebelum render pertama agar tidak berkedip (FOUC tema).
-const themeScript = `(function(){try{var t=localStorage.getItem('mk-theme');var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;if(d)document.documentElement.classList.add('dark')}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -57,9 +57,22 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               {children}
             </main>
             <Footer />
+            <Suspense fallback={null}>
+              <RequestTime />
+            </Suspense>
           </ToastProvider>
         </UserProvider>
       </body>
     </html>
   );
+}
+
+/**
+ * Lubang dinamis kosong: menjadikan setiap rute prerender parsial, sehingga data
+ * RSC inline dialirkan saat permintaan dan diberi nonce CSP (lihat src/proxy.ts).
+ * Tanpa ini, rute statis penuh membawa skrip inline tanpa nonce yang diblokir CSP.
+ */
+async function RequestTime() {
+  await connection();
+  return null;
 }

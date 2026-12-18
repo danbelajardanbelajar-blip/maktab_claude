@@ -298,3 +298,27 @@ Beranda dan pencarian mobile kali ini 200–240 ms, padahal pada pengukuran 18 D
 184 ms. Kode kedua halaman itu tidak diubah di antara kedua pengukuran, sehingga
 selisihnya diduga dari beban CPU latar (indeks yang sedang dibangun). Perlu diukur ulang
 setelah pembangunan indeks selesai.
+
+## Faset per rangkaian edisi + CSP nonce, 19 Desember 2026
+
+Ini pencarian tanpa cache di koleksi Syamilah. Kolom "faset" adalah selisih waktu respons
+dengan dan tanpa faset. Pengukuran "sebelum" diambil saat job indeks berjalan;
+pengukuran "sesudah" saat job dijeda dan cache sudah hangat. Kondisinya tidak setara
+persis, jadi angka faset adalah perkiraan.
+
+| Kueri | Sebelum: total / faset | Sesudah: total / faset |
+|---|---:|---:|
+| الله | ±1.850 / ±1.300 ms | 443 / ±150 ms |
+| قال | ±1.400 / ±1.000 ms | 376 / ±130 ms |
+| قال رسول الله | ±2.670 / ±1.700 ms | 736 / ±220 ms |
+
+Web Vitals setelah CSP nonce, dengan job indeks dijeda:
+
+| Halaman | Desktop | Mobile-4G |
+|---|---|---|
+| pembaca | LCP 356 ms, INP 56 ms | LCP 1.604 ms, INP 192 ms |
+| pencarian | LCP 504 ms, INP 64 ms | LCP 2.728 ms, **INP 256 ms** |
+
+- INP pencarian di HP melewati target 200 ms (lihat KNOWN_ISSUES).
+- Satu pengukuran sebelumnya timeout pada pembaca mobile dan mencatat LCP pencarian
+  4,2 detik. Keduanya tidak terulang pada pengukuran ulang.

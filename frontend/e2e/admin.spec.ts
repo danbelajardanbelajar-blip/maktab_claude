@@ -1,4 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 const EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
@@ -82,6 +86,40 @@ test.describe("administrator", () => {
     await login(page);
     await page.goto("/admin/audit");
     await expect(page.getByText("page.update").first()).toBeVisible();
+  });
+
+  test("impor berkas SQLite nyata: pemetaan otomatis → pratinjau → import → rollback", async ({ page }) => {
+    // Berkas SQLite sungguhan dengan nama kolom gaya Syamilah (part/page/nass/hamesh).
+    const dir = mkdtempSync(join(tmpdir(), "maktab-e2e-"));
+    const file = join(dir, `uji-sqlite-${Date.now() % 100000}.sqlite`);
+    const db = new DatabaseSync(file);
+    db.exec(`CREATE TABLE pages (id INTEGER PRIMARY KEY, part INTEGER, page INTEGER, nass TEXT, hamesh TEXT, title TEXT);
+      INSERT INTO pages VALUES (1, 1, 1, 'بسم الله الرحمن الرحيم مقدمة كتاب الاختبار', '(1) حاشية الاختبار', 'المقدمة');
+      INSERT INTO pages VALUES (2, 1, 2, 'الحمد لله رب العالمين والصلاة والسلام', NULL, NULL);
+      INSERT INTO pages VALUES (3, 2, 1, 'الجزء الثاني من كتاب الاختبار', NULL, 'باب ثان');`);
+    db.close();
+    try {
+      await login(page);
+      await page.goto("/admin/imports");
+      await page.locator('input[type="file"]').setInputFiles(file);
+      await expect(page).toHaveURL(/\/admin\/imports\/\d+$/, { timeout: 30_000 });
+      // Pratinjau tanpa mengisi pemetaan: deteksi otomatis.
+      await expect(page.getByText(/Pemetaan SQLite: tabel pages, teks nass, jilid part, halaman page/)).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText("بسم الله الرحمن الرحيم مقدمة كتاب الاختبار")).toBeVisible();
+      await expect(page.getByLabel("SQLite: kolom teks")).toBeVisible();
+
+      await page.getByLabel("Judul *").fill("كتاب اختبار SQLite e2e");
+      await page.getByRole("button", { name: "Konfirmasi & import" }).click();
+      await expect(page.getByRole("heading", { name: "Import berhasil" })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText(/2 jilid · 3 halaman · .* 1 catatan kaki/)).toBeVisible();
+
+      // Bersihkan: rollback (konfirmasi).
+      page.once("dialog", (d) => d.accept());
+      await page.getByRole("button", { name: "Rollback import" }).click();
+      await expect(page.getByText("Import ini telah di-rollback.")).toBeVisible();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("CSRF: permintaan mutasi tanpa token ditolak", async ({ page }) => {

@@ -224,6 +224,27 @@ fn facets_and_counts() {
 }
 
 #[test]
+fn facet_counts_match_hits_exactly() {
+    // Faset dihitung per rangkaian edisi; hasilnya harus sama persis dengan
+    // menghitung setiap hit satu per satu.
+    let e = engine();
+    for q in ["الصلاة", "النية", "صلاة"] {
+        let mut r = req(q, d());
+        r.limit = 1000;
+        let res = e.search(&r).unwrap();
+        let mut by_book: std::collections::BTreeMap<u64, u64> = Default::default();
+        for h in &res.hits {
+            *by_book.entry(h.book_id).or_default() += 1;
+        }
+        let f = res.facets.unwrap();
+        let mut got: Vec<(u64, u64)> = f.counts["book_id"].clone();
+        got.sort();
+        assert_eq!(got, by_book.into_iter().collect::<Vec<_>>(), "query {q}");
+        assert_eq!(f.counts["book_id"].iter().map(|x| x.1).sum::<u64>() as usize, res.total_segments);
+    }
+}
+
+#[test]
 fn highlight_is_on_original_text() {
     let e = engine();
     let r = e.search(&req("الصلاة", d())).unwrap();

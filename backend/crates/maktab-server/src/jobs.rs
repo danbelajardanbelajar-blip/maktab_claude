@@ -79,14 +79,22 @@ pub async fn enqueue(state: &AppState, kind: &str, payload: Value, dedupe: Optio
     Ok(id)
 }
 
+/// Jenis pekerjaan yang hanya bisa dijalankan instans dengan sumber Syamilah.
+const SHAMELA_KINDS: &[&str] = &["shamela_index", "shamela_rebuild"];
+
 async fn claim(state: &AppState, worker: &str) -> anyhow::Result<Option<JobRow>> {
+    // Instans tanpa SHAMELA_DB (mis. backend uji yang berbagi database) tidak
+    // boleh mengambil pekerjaan Syamilah: pekerjaan itu akan gagal berulang
+    // sampai masuk dead letter queue, padahal instans lain bisa menjalankannya.
+    let skip: Vec<String> = if state.shamela.is_some() { vec![] } else { SHAMELA_KINDS.iter().map(|k| (*k).to_owned()).collect() };
     Ok(sqlx::query_as::<_, JobRow>(
         "UPDATE jobs SET status = 'running', attempts = attempts + 1, locked_at = now(), locked_by = $1, updated_at = now()
-         WHERE id = (SELECT id FROM jobs WHERE status = 'queued' AND run_at <= now()
+         WHERE id = (SELECT id FROM jobs WHERE status = 'queued' AND run_at <= now() AND NOT (kind = ANY($2))
                      ORDER BY priority DESC, run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
          RETURNING id, kind, payload, attempts, max_attempts",
     )
     .bind(worker)
+    .bind(&skip)
     .fetch_optional(&state.db)
     .await?)
 }
@@ -183,9 +191,12 @@ async fn finish(state: &AppState, job: &JobRow, res: anyhow::Result<Value>) {
     }
 }
 
-/// Pekerjaan yang terkunci terlalu lama (server mati mendadak) dikembalikan ke antrean.
+/// Pekerjaan yang terkunci terlalu lama (server mati mendadak) dikembalikan ke
+/// antrean. Terputus bukan kegagalan, jadi percobaan tidak ikut dihitung; tanpa
+/// ini, pekerjaan panjang yang sering terputus (pengindeksan berjam-jam) bisa
+/// masuk dead letter queue pada galat sungguhan pertamanya.
 pub async fn requeue_stale(state: &AppState) -> anyhow::Result<u64> {
-    Ok(sqlx::query("UPDATE jobs SET status = 'queued', locked_at = NULL WHERE status = 'running' AND locked_at < now() - interval '10 minutes'")
+    Ok(sqlx::query("UPDATE jobs SET status = 'queued', locked_at = NULL, attempts = GREATEST(attempts - 1, 0) WHERE status = 'running' AND locked_at < now() - interval '10 minutes'")
         .execute(&state.db)
         .await?
         .rows_affected())

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3.2 — 2026-12-19
+
+### Diperbaiki
+- Pencarian kata sangat umum lebih cepat. Faset kini dihitung per rangkaian dokumen
+  satu edisi, bukan dengan membaca 10 kolom per dokumen. Hasilnya tetap persis (ada tes
+  kesetaraan). Porsi faset untuk الله turun dari ±1,3 detik menjadi ±150 ms.
+- Antrean pekerjaan:
+  - Instans tanpa `SHAMELA_DB` tidak lagi mengambil job Syamilah. Sebelumnya backend
+    uji yang berbagi database mengambil job indeks, gagal 5 kali, lalu menandainya
+    *dead*.
+  - Job yang terputus karena server mati tidak lagi menambah hitungan percobaan.
+- Import SQLite:
+  - Isian kosong di formulir tidak lagi ditolak sebagai nama kolom tidak valid.
+  - Tabel dan kolom terdeteksi otomatis bila pemetaan tidak diisi, dengan pesan galat
+    yang menyebut tabel dan kolom yang tersedia.
+  - Pemetaan yang dipakai tampil di peringatan pratinjau, dan label formulir kini
+    berbahasa Indonesia.
+
+### Keamanan
+- CSP skrip dengan nonce per permintaan (`src/proxy.ts`), tanpa `'unsafe-inline'`. Dua
+  skrip inline cangkang statis diizinkan lewat hash.
+
+### Tes
+- Playwright:
+  - highlight dan catatan dari teks terpilih;
+  - CSP (nonce, tanpa pelanggaran);
+  - import SQLite lewat UI admin;
+  - regresi visual (13 snapshot: 6 halaman × terang/gelap, plus pembaca HP).
+- Rust: 3 tes import SQLite dengan berkas nyata, 1 tes kesetaraan faset.
+- `bench/csp-check.mjs`.
+
 ## 0.3.1 — 2026-12-19
 
 ### Ditambahkan (pembaca modern)

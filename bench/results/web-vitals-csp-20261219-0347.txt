@@ -1,0 +1,25 @@
+desktop    /                                        FCP=240ms LCP=240ms CLS=0.001 INP~=48ms (median 3×)
+desktop    /search?q=%D8%A8%D9%8A%D8%B9%20%D8%A7%D9 FCP=176ms LCP=664ms CLS=0.006 INP~=56ms (median 3×)
+desktop    /books                                   FCP=308ms LCP=308ms CLS=0.001 INP~=64ms (median 3×)
+desktop    /books/4552                              FCP=300ms LCP=300ms CLS=0.002 INP~=48ms (median 3×)
+desktop    /books/4552/editions/syamilah/volume/2/p FCP=176ms LCP=380ms CLS=0.000 INP~=96ms (median 3×)
+mobile-4G  /                                        FCP=1664ms LCP=1664ms CLS=0.001 INP~=160ms (median 3×)
+mobile-4G  /search?q=%D8%A8%D9%8A%D8%B9%20%D8%A7%D9 FCP=1036ms LCP=4192ms CLS=0.043 INP~=256ms (median 3×)
+mobile-4G  /books                                   FCP=1652ms LCP=1652ms CLS=0.001 INP~=224ms (median 3×)
+mobile-4G  /books/4552                              FCP=1464ms LCP=1464ms CLS=0.014 INP~=136ms (median 3×)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.goto: Timeout 30000ms exceeded.
+Call log:
+[2m  - navigating to "http://127.0.0.1:3180/books/4552/editions/syamilah/volume/2/page/18", waiting until "load"[22m
+
+    at D:\all_project\maktab_claude\bench\web-vitals.mjs:90:18 {
+  log: [
+    '  - navigating to "http://127.0.0.1:3180/books/4552/editions/syamilah/volume/2/page/18", waiting until "load"'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.11.1
