@@ -4,3 +4,9 @@
 Caddyfile text eol=lf
 *.env text eol=lf
 .env.example text eol=lf
+
+# Nama fungsi pada potongan diff (dipakai scripts/catat_perubahan.py)
+*.rs diff=rust
+*.py diff=python
+*.md diff=markdown
+*.css diff=css

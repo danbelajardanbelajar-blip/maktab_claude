@@ -6,6 +6,17 @@ adalah waktu simpan terakhir di komputer penyunting.
 
 <!-- entri terbaru di bawah baris ini -->
 
+## 2026-12-25 00:27:28 +0700 — Nama fungsi di log perubahan; status pemasangan di server
+
+**Alasan:** Bagian yang berubah harus menyebut fungsi, bukan hanya blok impl
+
+**Verifikasi:** Diff engine.rs menampilkan nama fungsi; versi 07bd681 terpasang dan diuji di shamela.my.id, termasuk restart
+
+- **`.gitattributes`** (diubah, disimpan 2026-12-25 00:18:40)
+  - baris 7–12 (+6/−0) · `Caddyfile text eol=lf`
+- **`KNOWN_ISSUES.md`** (diubah, disimpan 2026-12-25 00:27:28)
+  - baris 32–33 (+2/−2) · `## Koleksi Syamilah ('SHAMELA_DB')`
+
 ## 2026-12-25 00:17:41 +0700 — Hasil pencarian dobel dan indeks tergandakan saat restart
 
 **Alasan:** Commit saat server berhenti menghapus titik lanjut; log produksi: 0 → 17.414.590 → 34.829.180 → 52.271.769 dokumen
