@@ -57,18 +57,59 @@ test("judul kitab yang cocok tampil di atas hasil isi", async ({ page }) => {
   await expect(page).toHaveURL(/\/books\/\d+$/);
 });
 
-test("pencarian lanjutan hanya menawarkan mode yang didukung indeks", async ({ page }) => {
+test("pencarian lanjutan hanya menawarkan mode yang didukung indeks", async ({ page, request }) => {
+  const supported: string[] = (await (await request.get("/api/settings")).json()).source.modes;
   await open(page, "/advanced");
   const modes = page.getByRole("radiogroup", { name: "Mode pencocokan" });
   await expect(modes).toContainText("Abaikan harakat");
-  await expect(modes).not.toContainText("Akar kata");
-  await expect(modes).not.toContainText("Persis teks asli");
+  for (const [mode, label] of [["exact", "Persis teks asli"], ["stem", "Bentuk dasar"], ["root", "Akar kata"]]) {
+    if (supported.includes(mode)) await expect(modes).toContainText(label);
+    else await expect(modes).not.toContainText(label);
+  }
 });
 
-test("mode yang tidak didukung ditolak dengan pesan jelas (API)", async ({ request }) => {
-  const r = await request.get("/api/search?q=" + encodeURIComponent("الصلاة") + "&mode=exact");
-  expect(r.status()).toBe(400);
-  expect((await r.json()).error.message).toContain("Gunakan mode Normal");
+test("mode harakat persis, stem, akar: berfungsi, atau ditolak jelas bila indeks ramping (API)", async ({ request }) => {
+  const supported: string[] = (await (await request.get("/api/settings")).json()).source.modes;
+  const get = (mode: string) => request.get("/api/search?q=" + encodeURIComponent("الْعِلْمُ") + "&mode=" + mode);
+  if (!supported.includes("exact")) {
+    const r = await get("exact");
+    expect(r.status()).toBe(400);
+    expect((await r.json()).error.message).toContain("Gunakan mode Normal");
+    return;
+  }
+  const n: number[] = [];
+  for (const mode of ["exact", "normalized", "stem", "root"]) {
+    const r = await get(mode);
+    expect(r.ok(), mode).toBeTruthy();
+    n.push((await r.json()).counts.segments);
+  }
+  expect(n[0]).toBeGreaterThan(0);
+  expect(n, "setiap mode lebih luas dari sebelumnya").toEqual([...new Set(n)].sort((a, b) => a - b));
+});
+
+test("mode stem & akar: catatan kaki dinonaktifkan di formulir dan ditolak API", async ({ page, request }) => {
+  const supported: string[] = (await (await request.get("/api/settings")).json()).source.modes;
+  test.skip(!supported.includes("stem"), "indeks ramping");
+  for (const mode of ["stem", "root"]) {
+    const r = await request.get("/api/search?q=" + encodeURIComponent("الصلاة") + `&mode=${mode}&scope=foot`);
+    expect(r.status(), mode).toBe(400);
+    expect((await r.json()).error.message).toContain("hanya mencari di isi halaman");
+  }
+  await open(page, "/advanced?q=" + encodeURIComponent("الصلاة"));
+  const foot = page.getByRole("checkbox", { name: /^Catatan kaki/ });
+  await expect(foot).toBeChecked();
+  await page.getByText("Bentuk dasar", { exact: true }).click();
+  await expect(foot).toBeDisabled();
+  await expect(foot).not.toBeChecked();
+  // Kembali ke mode Normal memulihkan pilihan semula.
+  await page.getByText("Abaikan harakat", { exact: true }).click();
+  await expect(foot).toBeEnabled();
+  await expect(foot).toBeChecked();
+  await page.getByText("Bentuk dasar", { exact: true }).click();
+  await page.locator("main form button[type=submit]").last().click();
+  await expect(page).toHaveURL(/mode=stem/);
+  expect(new URL(page.url()).searchParams.get("scope")).toBe("body");
+  await expect(page.locator("mark.hl").first()).toBeVisible();
 });
 
 test("akhiran memakai kamus kata terbalik (cepat)", async ({ request }) => {

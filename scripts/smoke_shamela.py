@@ -17,6 +17,7 @@ import urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8180").rstrip("/") + "/api"
 SRC = sys.argv[2] if len(sys.argv) > 2 else "D:/db/maktabah.db"
+sys.stdout.reconfigure(encoding="utf-8")  # konsol Windows bisa cp1256
 failures = 0
 nonce = int(time.time())  # ukuran halaman berbeda → lewati cache hasil
 
@@ -56,7 +57,8 @@ stat_before = os.stat(SRC) if os.path.exists(SRC) else None
 def t_settings():
     d, _ = get("/settings")
     assert d["source"]["kind"] == "shamela" and d["source"]["read_only"], d["source"]
-    assert d["source"]["modes"] == ["normalized"]
+    assert d["source"]["modes"] in (["normalized"], ["exact", "normalized", "stem", "root"]), d["source"]
+    return "indeks diperluas" if "exact" in d["source"]["modes"] else "indeks ramping"
 
 
 def t_home():
@@ -79,9 +81,17 @@ def t_search(query, min_hits, max_engine_ms, **kw):
     return run
 
 
-def t_rejects_exact():
-    d, _ = get(q("الصلاة", mode="exact"), expect=400)
-    assert "mode Normal" in d["error"]["message"]
+def t_modes():
+    """Indeks diperluas: ketiga mode tambahan berfungsi. Indeks ramping: ditolak dengan pesan jelas."""
+    if "exact" not in get("/settings")[0]["source"]["modes"]:
+        for m in ("exact", "stem", "root"):
+            d, _ = get(q("الصلاة", mode=m), expect=400)
+            assert "mode Normal" in d["error"]["message"]
+        return "ditolak (indeks ramping)"
+    # "الْعِلْمُ" berharakat jauh lebih jarang daripada tanpa harakat; stem dan akar makin luas.
+    n = {m: get(q("الْعِلْمُ", mode=m))[0]["counts"]["segments"] for m in ("exact", "normalized", "stem", "root")}
+    assert 0 < n["exact"] < n["normalized"] < n["stem"] < n["root"], n
+    return ", ".join(f"{m} {c}" for m, c in n.items())
 
 
 def t_reader():
@@ -120,7 +130,7 @@ def t_source_unchanged():
 
 
 print(f"Uji asap koleksi Syamilah \u2192 {BASE}")
-check("pengaturan: sumber baca-saja, mode Normal", t_settings)
+check("pengaturan: sumber baca-saja, daftar mode", t_settings)
 check("beranda & statistik", t_home)
 check("frasa langka", t_search('"تداخل النيات"', 1, 300))
 check("kata umum", t_search("الصلاة", 500_000, 1500))
@@ -128,7 +138,7 @@ check("NEAR", t_search("الصلاة NEAR/5 النية", 100, 500))
 check("Boolean", t_search("الطهارة AND (الوضوء OR الغسل)", 1000, 500))
 check("pelipatan alif", t_search("اسلام", 1000, 500, fold="alif"))
 check("akhiran (kamus terbalik)", t_search("*لاتين", 1000, 1500))
-check("mode harakat persis ditolak", t_rejects_exact)
+check("mode harakat persis, stem, akar", t_modes)
 check("pembaca, daftar isi, lookup halaman", t_reader)
 check("katalog, saran, 404", t_catalog)
 check("berkas sumber tidak berubah", t_source_unchanged)

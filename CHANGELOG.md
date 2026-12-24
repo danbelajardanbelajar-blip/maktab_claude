@@ -1,5 +1,17 @@
 # Changelog
 
+## Belum dirilis
+
+### Diperbaiki
+- Mode bentuk dasar dan akar kata tidak lagi diam-diam mencari di isi halaman saat hanya
+  "Catatan kaki" atau "Judul bab" dipilih. API menolak dengan pesan jelas, dan pilihan itu
+  dinonaktifkan di Pencarian lanjutan. Hal yang sama berlaku untuk mode harakat persis
+  dengan cakupan "Judul bab" saja.
+
+### Ditambahkan
+- `scripts/check_modes.py` (kelengkapan keempat mode terhadap teks sumber) dan
+  `bench/modes.py` (latensi per mode).
+
 ## 0.3.2 — 2026-12-19
 
 ### Diperbaiki

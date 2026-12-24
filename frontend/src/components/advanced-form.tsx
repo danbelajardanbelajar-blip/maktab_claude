@@ -69,6 +69,10 @@ export function AdvancedForm({ categories, initial }: Props) {
   const toggleFold = (k: string) => set("fold", (folds.includes(k) ? folds.filter((x) => x !== k) : [...folds, k]).join(","));
   const scope = f.scope.split(",").filter(Boolean);
   const toggleScope = (k: string) => set("scope", (scope.includes(k) ? scope.filter((x) => x !== k) : [...scope, k]).join(","));
+  // Cakupan yang diindeks per mode: stem & akar hanya isi halaman; judul bab hanya mode Normal.
+  const bodyOnly = f.mode === "stem" || f.mode === "root";
+  const scopeOk = (k: string) => (bodyOnly ? k === "body" : k !== "head" || f.mode === "normalized");
+  const inScope = (k: string) => (bodyOnly ? k === "body" : scopeOk(k) && scope.includes(k));
   const layers = f.layers.split(",").filter(Boolean);
   const toggleLayer = (k: string) => set("layers", (layers.includes(k) ? layers.filter((x) => x !== k) : [...layers, k]).join(","));
 
@@ -89,7 +93,8 @@ export function AdvancedForm({ categories, initial }: Props) {
     if (!q) return;
     const u = new URLSearchParams({ q });
     for (const k of ["mode", "fold", "clitics", "fuzzy", "scope", "layers", "cross", "category", "death_min", "death_max", "year_min", "year_max", "page_min", "page_max"]) {
-      if (f[k]) u.set(k, f[k]);
+      const v = k === "scope" ? ["body", "foot", "head"].filter(inScope).join(",") : f[k];
+      if (v) u.set(k, v);
     }
     if (f.tatweel !== "1") u.set("tatweel", "0");
     if (f.whole !== "1") u.set("whole", "0");
@@ -174,9 +179,9 @@ export function AdvancedForm({ categories, initial }: Props) {
       <Card className="space-y-4 p-5">
         <h2 className="font-semibold">Cakupan teks</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {chk("Isi halaman", scope.includes("body"), () => toggleScope("body"))}
-          {chk("Catatan kaki", scope.includes("foot"), () => toggleScope("foot"))}
-          {chk("Judul bab", scope.includes("head"), () => toggleScope("head"), "Hanya mode tanpa harakat")}
+          {chk("Isi halaman", inScope("body"), () => toggleScope("body"), undefined, bodyOnly)}
+          {chk("Catatan kaki", inScope("foot"), () => toggleScope("foot"), bodyOnly ? "Tidak tersedia untuk mode bentuk dasar & akar kata" : undefined, !scopeOk("foot"))}
+          {chk("Judul bab", inScope("head"), () => toggleScope("head"), "Hanya mode tanpa harakat", !scopeOk("head"))}
           {chk("Frasa lintas halaman", f.cross === "1", () => set("cross", f.cross === "1" ? "" : "1"), "Frasa yang terpotong batas halaman")}
           {chk("Matan saja", layers.includes("matn"), () => toggleLayer("matn"), "Hanya kitab dengan struktur matan/syarah")}
           {chk("Syarah saja", layers.includes("sharh"), () => toggleLayer("sharh"))}

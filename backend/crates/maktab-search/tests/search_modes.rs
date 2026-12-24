@@ -395,3 +395,25 @@ fn lean_extended_supports_exact_stem_root() {
     e.fill_snippets(&r, &mut res.hits, &map);
     assert!(res.hits[0].snippet.as_ref().unwrap().fragments.iter().any(|f| f.hl));
 }
+
+/// Cakupan yang tidak diindeks untuk suatu mode ditolak, bukan diam-diam
+/// dialihkan ke isi halaman.
+#[test]
+fn unsupported_scope_is_rejected() {
+    let scope = |mode, in_body, in_footnotes, in_headings| SearchOptions { mode, in_body, in_footnotes, in_headings, ..d() };
+    let lean = SearchEngine::in_memory_lean_ext().unwrap();
+    lean.add(&[doc(1, 1, 1, 1, "كتاب الصلاة")]).unwrap();
+    lean.commit().unwrap();
+    for e in [&lean, &engine()] {
+        let ok = |o| e.search(&req("الصلاة", o)).is_ok();
+        for mode in [MatchMode::Stem, MatchMode::Root] {
+            assert!(!ok(scope(mode, false, true, false)), "{mode:?}: hanya catatan kaki");
+            assert!(!ok(scope(mode, false, false, true)), "{mode:?}: hanya judul bab");
+            assert!(ok(scope(mode, true, true, false)), "{mode:?}: cakupan bawaan");
+        }
+        assert!(!ok(scope(MatchMode::Exact, false, false, true)), "harakat persis: hanya judul bab");
+        assert!(ok(scope(MatchMode::Exact, false, true, false)));
+        assert!(ok(scope(MatchMode::Normalized, false, true, false)));
+        assert!(ok(scope(MatchMode::Normalized, false, false, true)));
+    }
+}

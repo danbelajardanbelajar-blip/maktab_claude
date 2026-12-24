@@ -322,3 +322,54 @@ Web Vitals setelah CSP nonce, dengan job indeks dijeda:
 - INP pencarian di HP melewati target 200 ms (lihat KNOWN_ISSUES).
 - Satu pengukuran sebelumnya timeout pada pembaca mobile dan mencatat LCP pencarian
   4,2 detik. Keduanya tidak terulang pada pengukuran ulang.
+
+## Indeks diperluas aktif, 23 Desember 2026
+
+Indeks `lean-ext`, 13.696.433 halaman, 28 GB, laptop pengembangan tanpa job latar.
+`python bench/modes.py`: tanpa cache, dengan faset, 10 kali per baris, cache disk hangat (ms).
+
+```
+query             mode            hasil  mesin p50  total p50   maks
+kata umum         exact          906092         95        132    196
+kata umum         normalized    1223971         75         98    155
+kata umum         stem          1710443         82        107    115
+kata umum         root          1951344         89        163    181
+kata sangat umum  exact         5618039        254        288    385
+kata sangat umum  normalized    7951927        370        408    489
+kata sangat umum  stem          8357381        345        386    442
+kata sangat umum  root          7778055        310        400    434
+kata berharakat   exact           15657         26         70    103
+kata berharakat   normalized    1069515        121        159    183
+kata berharakat   stem          2125261        141        170    226
+kata berharakat   root          5152959        232        290    362
+dua kata          exact            2639         32         71     89
+dua kata          normalized       3190         35         75     99
+dua kata          stem            68923         70        105    120
+dua kata          root           107899         87        183    219
+frasa umum        exact            8154         59        103    121
+frasa umum        normalized      11069         38         69     93
+frasa umum        stem            11503         37         85    117
+frasa umum        root            11796         53        169    233
+```
+
+Query pertama tiap mode setelah server menyala lebih lambat; الصلاة mode harakat persis
+1.023 ms.
+
+**Kelengkapan** (`python scripts/check_modes.py`, 50 frasa tiga kata berharakat dari halaman
+acak, dicari di kitab asalnya): tidak ada halaman asal yang terbukti hilang. Ditemukan di
+100 hasil pertama: harakat persis 47, normal 46, stem 45, akar 46. Sisanya punya lebih dari
+100 hasil sehingga tidak dapat dipastikan. Sorotan harakat persis: 3.078/3.078 sama persis.
+
+**Web Vitals mobile-4G** (median 3 kali; rincian di
+`bench/results/web-vitals-ext-20261223.txt`):
+
+| Halaman | LCP | CLS | INP~ |
+|---|---:|---:|---:|
+| beranda | 1.812 ms | 0,001 | 168 ms |
+| pencarian | 2.496 ms | 0,043 | **240 ms** |
+| daftar kitab | 1.596 ms | 0,001 | 184 ms |
+| kitab | 1.424 ms | 0,014 | 104 ms |
+| pembaca | 1.472 ms | 0,046 | 184 ms |
+
+INP pencarian tetap di atas target 200 ms walau tidak ada job indeks, jadi beban latar
+bukan penyebabnya.

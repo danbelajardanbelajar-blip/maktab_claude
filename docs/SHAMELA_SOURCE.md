@@ -61,7 +61,8 @@ indeks di `DATA_DIR/shamela/index`. Profil **ramping** dipilih karena ukuran kol
   Boolean, NEAR/ONEAR, awalan/akhiran/infiks, fuzzy, did-you-mean, faset (kitab,
   pengarang, kategori, abad wafat).
 - Profil **diperluas** (`lean-ext`) juga mengisi field harakat persis, stem, dan akar
-  kata, tetap tanpa salinan teks. Perkiraan ±35 GB.
+  kata, tetap tanpa salinan teks. Ukuran nyata 28 GB (perkiraan awal
+  ±35 GB). Stem dan akar hanya mencakup isi utama, bukan catatan kaki.
   - Dibangun lewat job `shamela_rebuild` (Admin → Indeks: "Bangun indeks diperluas",
     atau CLI `maktab-server shamela-rebuild`).
   - Pembangunan berjalan di direktori baru `index-ext-…` sementara indeks lama tetap

@@ -94,7 +94,11 @@ const MAX_SCORED_EXPANSIONS: usize = 256;
 pub const MAX_SUFFIX_EXPANSIONS: usize = 50_000;
 
 impl Builder<'_> {
-    /// Indeks ramping hanya mendukung mode Normal.
+    /// Tolak kombinasi yang tidak dapat dipenuhi indeks, alih-alih diam-diam
+    /// mencari di tempat lain:
+    /// - indeks ramping hanya mendukung mode Normal;
+    /// - stem & akar hanya diindeks untuk isi halaman;
+    /// - judul bab hanya diindeks untuk mode Normal.
     pub fn check_supported(&self) -> Result<(), BuildError> {
         if self.fields.lean && !self.fields.extended && self.opts.mode != MatchMode::Normalized {
             let name = match self.opts.mode {
@@ -107,7 +111,20 @@ impl Builder<'_> {
                 "Mode \"{name}\" belum tersedia untuk koleksi ini. Gunakan mode Normal."
             )));
         }
-        Ok(())
+        let o = self.opts;
+        // Tanpa cakupan sama sekali = isi halaman (lihat `text_fields`).
+        let elsewhere = o.in_footnotes || o.in_headings;
+        match o.mode {
+            MatchMode::Stem | MatchMode::Root if !o.in_body && elsewhere => Err(BuildError::Unsupported(
+                "Mode bentuk dasar dan akar kata hanya mencari di isi halaman, bukan catatan kaki atau judul bab. \
+                 Sertakan isi halaman, atau gunakan mode Normal."
+                    .into(),
+            )),
+            MatchMode::Exact if !o.in_body && !o.in_footnotes && o.in_headings => Err(BuildError::Unsupported(
+                "Judul bab hanya dapat dicari dengan mode Normal.".into(),
+            )),
+            _ => Ok(()),
+        }
     }
 
     pub fn analysis(&self) -> Analysis {

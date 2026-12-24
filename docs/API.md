@@ -30,7 +30,9 @@ pengguna login, kirim header `X-CSRF-Token` bernilai cookie `mk_csrf`.
 ### Parameter `/search`
 
 `q` (wajib); `mode` = normalized\|exact\|stem\|root; `fold` = daftar `alif,ya,waw,yahamza,ta`;
-`tatweel` 0/1; `clitics` 0/1; `whole` 0/1; `fuzzy` 0/1; `scope` = `body,foot,head`;
+`tatweel` 0/1; `clitics` 0/1; `whole` 0/1; `fuzzy` 0/1; `scope` = `body,foot,head`
+(`stem`/`root` hanya mencari `body`, `head` hanya mode normalized; cakupan yang sama sekali
+tidak didukung mode → 400);
 `cross` 0/1; `layers` = `matn,sharh,hashiya`; `within` (boleh berulang);
 filter id dipisah koma: `book, edition, volume, chapter, author, category, collection,
 lang, madhhab, publisher, muhaqqiq, century, verified`; rentang: `death_min/max`,

@@ -1,0 +1,21 @@
+query             mode            hasil  mesin p50  total p50   maks
+kata umum         exact          906092         95        132    196
+kata umum         normalized    1223971         75         98    155
+kata umum         stem          1710443         82        107    115
+kata umum         root          1951344         89        163    181
+kata sangat umum  exact         5618039        254        288    385
+kata sangat umum  normalized    7951927        370        408    489
+kata sangat umum  stem          8357381        345        386    442
+kata sangat umum  root          7778055        310        400    434
+kata berharakat   exact           15657         26         70    103
+kata berharakat   normalized    1069515        121        159    183
+kata berharakat   stem          2125261        141        170    226
+kata berharakat   root          5152959        232        290    362
+dua kata          exact            2639         32         71     89
+dua kata          normalized       3190         35         75     99
+dua kata          stem            68923         70        105    120
+dua kata          root           107899         87        183    219
+frasa umum        exact            8154         59        103    121
+frasa umum        normalized      11069         38         69     93
+frasa umum        stem            11503         37         85    117
+frasa umum        root            11796         53        169    233

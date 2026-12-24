@@ -22,17 +22,20 @@ Dilaporkan secara transparan sesuai prinsip proyek.
    (lihat BENCHMARK_RESULTS.md). Evaluasi topikal dengan penilai manusia (NDCG) belum.
 8. (Selesai 19 Des) Highlight & catatan dari teks terpilih dan alur import SQLite lewat UI
    kini punya tes Playwright.
-9. **INP halaman pencarian di HP 240–256 ms** (target < 200 ms) pada pengukuran 19 Des;
-   18 Des masih 184 ms. Kenaikan sudah terlihat sebelum perubahan CSP; penyebabnya belum
-   diketahui. Perlu diukur ulang dan diprofilkan setelah pembangunan indeks selesai.
+9. **INP halaman pencarian di HP 240 ms** (target < 200 ms), diukur 23 Des setelah
+   pembangunan indeks selesai. Dugaan bahwa penyebabnya beban indeks di latar dengan
+   demikian gugur; perlu diprofilkan.
 
 ## Koleksi Syamilah (`SHAMELA_DB`)
 
+- Mode **stem dan akar kata hanya mencari di isi halaman**, karena indeks tidak punya field
+  stem dan akar untuk catatan kaki. Sejak 23 Des, cakupan tanpa isi halaman ditolak API
+  dengan pesan jelas dan pilihannya dinonaktifkan di Pencarian lanjutan (sebelumnya
+  diabaikan tanpa pesan). Dukungan penuh butuh field `foot_stem`/`foot_root` dan indeks
+  yang dibangun ulang.
 - Mode **harakat persis, stem, dan akar kata** membutuhkan indeks profil diperluas
-  (`lean-ext`), perkiraan ±35 GB (indeks ramping 8,7 GB).
-  - Indeks ini sedang dibangun di latar, ±400–600 halaman/detik (±6–9 jam).
-  - Selama belum aktif, mode-mode itu ditolak dengan pesan jelas dan disembunyikan di UI.
-  - Kebutuhan disk server ikut naik menjadi ±85 GB lebih.
+  (`lean-ext`, 28 GB; indeks ramping 8,7 GB). Dengan indeks ramping, mode-mode itu ditolak
+  dengan pesan jelas dan disembunyikan di UI.
 - Kata yang sangat umum (mis. قال, الله) cocok dengan ratusan ribu sampai jutaan halaman.
   Pencarian tanpa cache untuk kata-kata ini butuh ratusan ms hingga beberapa detik,
   karena jumlah hasil dan faset dihitung persis atas semua kecocokan. Lihat

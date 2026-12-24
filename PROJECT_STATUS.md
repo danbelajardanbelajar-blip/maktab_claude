@@ -1,6 +1,6 @@
 # Status Proyek MAKTAB
 
-Terakhir diperbarui: 18 Desember 2026. Belum di-deploy ke produksi. Rincian perubahan per
+Terakhir diperbarui: 23 Desember 2026. Belum di-deploy ke produksi. Rincian perubahan per
 versi ada di `CHANGELOG.md`.
 
 ## Ringkasan
@@ -23,8 +23,8 @@ berupa nama host (bukan IP) supaya passkey bisa dipakai.
   Boolean, NEAR, awalan, akhiran, infiks, dan fuzzy. Faset: kitab, pengarang, kategori,
   abad wafat. Hasil diurutkan BM25 dengan bonus kedekatan dan urutan persis. Ada kotak
   "Judul kitab yang cocok".
-- **Mode harakat persis, stem, dan akar kata.** Membutuhkan indeks profil diperluas,
-  yang sedang dibangun di latar (lihat di bawah).
+- **Mode harakat persis, stem, dan akar kata.** Aktif sejak indeks diperluas selesai
+  (19 Desember 2026). Stem dan akar hanya mencakup isi utama, bukan catatan kaki.
 - **Pembaca.** Catatan kaki, daftar isi, breadcrumb bab, sorotan kata yang dicari, dan
   tautan **matan ↔ syarah**.
 - **Al-Qur'an.** Baca per surah dan cari ayat. Semua mode tersedia, termasuk harakat
@@ -40,29 +40,27 @@ berupa nama host (bukan IP) supaya passkey bisa dipakai.
 
 | Indeks | Status | Ukuran | Mode |
 |---|---|---|---|
-| Ramping (`data/shamela/index`) | **Aktif**, lengkap 13.696.433 halaman | 8,7 GB | Normal |
-| Diperluas (`index-ext-…`) | **Sedang dibangun** (job `shamela_rebuild`) | perkiraan ±35 GB | Normal, harakat persis, stem, akar |
+| Diperluas (`data/shamela/index-ext-20261218150110`) | **Aktif**, lengkap 13.696.433 halaman | 28 GB | Normal, harakat persis, stem, akar |
 
-- Setelah indeks diperluas selesai, indeks itu otomatis menggantikan yang lama tanpa
-  menghentikan layanan, dan indeks lama dihapus.
-- Kemajuannya terlihat di Admin → Indeks pencarian dan Admin → Pekerjaan latar.
-- Laptop harus tetap menyala selama pembangunan berjalan.
-- Ingin tetap memakai indeks ramping saja? Batalkan job tersebut di Admin → Pekerjaan
-  latar, lalu hapus folder `index-ext-…` dan berkas `data/shamela/PENDING`.
+Indeks ramping (8,7 GB) sudah digantikan dan dihapus otomatis pada 19 Desember 2026.
 
-## Hasil uji terakhir (18 Desember 2026)
+## Hasil uji terakhir
+
+Baris bertanda † dijalankan ulang 23 Desember 2026 dengan indeks diperluas; lainnya
+18 Desember 2026.
 
 | Uji | Hasil |
 |---|---|
-| Tes Rust (`cargo test`) | 88 lolos |
-| ESLint + TypeScript (`npm run lint`) | 0 error, 0 peringatan |
-| `scripts/smoke_shamela.py` (termasuk bukti `maktabah.db` tidak berubah) | 12/12 |
-| Playwright koleksi Syamilah (build produksi, `E2E_SOURCE=shamela`) | 15/15. Tes yang sebelumnya flaky diulang 8×: 24/24 |
+| † Tes Rust (`cargo test`) | 94 lolos |
+| † ESLint + TypeScript (`npm run lint`) | 0 error, 0 peringatan |
+| † `scripts/check_modes.py`: halaman asal ditemukan di keempat mode | Tidak ada yang hilang (50 frasa; 3–5 per mode tak dapat dipastikan). Sorotan harakat persis 3.078/3.078 |
+| † `scripts/smoke_shamela.py` (termasuk bukti `maktabah.db` tidak berubah) | 12/12 |
+| † Playwright koleksi Syamilah (build produksi, `E2E_SOURCE=shamela`) | 34/34 (21 fungsi, 13 visual) |
 | Playwright mode PostgreSQL | 27/27; tes passkey juga lolos di mode ini |
 | `scripts/smoke_api.py` mode PostgreSQL | 29/29 |
 | Evaluasi relevansi otomatis (`scripts/eval_relevance.py`) | Lihat BENCHMARK_RESULTS.md |
 | Uji beban (32 pengguna bersamaan) | 0% error, ±160 permintaan/detik |
-| Web Vitals mobile 4G | CLS ≤ 0,042; INP 96–184 ms |
+| † Web Vitals mobile 4G | CLS ≤ 0,046; INP 104–184 ms, kecuali pencarian **240 ms** (target 200 ms) |
 
 ## Definition of Done
 
@@ -70,7 +68,7 @@ berupa nama host (bukan IP) supaya passkey bisa dipakai.
 |---|---|
 | Aplikasi berjalan nyata, build produksi berhasil | ✅ |
 | Kitab dapat dicari (Arab, tanpa harakat, frasa, Boolean), dibaca, disorot akurat | ✅ |
-| Mode harakat persis, stem, akar pada koleksi Syamilah | 🟡 indeks diperluas sedang dibangun |
+| Mode harakat persis, stem, akar pada koleksi Syamilah | 🟡 aktif dan teruji; stem & akar belum mencakup catatan kaki |
 | Filter, faset, referensi, navigasi jilid & halaman | ✅ |
 | Panel administrator | ✅ (menu isi disembunyikan karena sumber baca-saja) |
 | Autentikasi | ✅ email/sandi · ✅ passkey · 🟡 Google (butuh kredensial OAuth) |
@@ -82,8 +80,9 @@ berupa nama host (bukan IP) supaya passkey bisa dipakai.
 
 ## Yang belum selesai
 
-- Indeks diperluas: tunggu selesai, lalu uji ketiga mode tambahan dan ukur ulang
-  kecepatannya.
+- Mode stem dan akar belum mencakup catatan kaki; perlu field baru dan indeks dibangun
+  ulang (lihat `KNOWN_ISSUES.md`).
+- INP halaman pencarian di HP masih 240 ms.
 - Google Sign-In: butuh Client ID dan Secret.
 - Evaluasi relevansi oleh penilai manusia.
 - Uji Docker di server. Lihat juga `KNOWN_ISSUES.md`.
