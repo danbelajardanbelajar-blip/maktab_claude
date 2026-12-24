@@ -417,3 +417,38 @@ fn unsupported_scope_is_rejected() {
         assert!(ok(scope(MatchMode::Normalized, false, false, true)));
     }
 }
+
+/// Indeks yang memuat salinan segmen: tiap segmen tampil sekali, juga antar
+/// halaman hasil, dan jumlahnya benar bila semua kecocokan terbaca.
+#[test]
+fn duplicate_segments_are_collapsed() {
+    let docs: Vec<SegmentDoc> = (1..=30).map(|i| doc(i, i, i, i, "الصلاة نور")).collect();
+    let clean = SearchEngine::in_memory_lean().unwrap();
+    clean.add(&docs).unwrap();
+    clean.commit().unwrap();
+    let dup = SearchEngine::in_memory_lean().unwrap();
+    for _ in 0..4 {
+        dup.add(&docs).unwrap();
+        dup.commit().unwrap();
+    }
+    for sort in [SortBy::Relevance, SortBy::Title, SortBy::Position] {
+        for e in [&clean, &dup] {
+            let mut seen = Vec::new();
+            for offset in [0, 10, 20, 30] {
+                let mut r = req("الصلاة", d());
+                r.sort = sort;
+                r.offset = offset;
+                r.limit = 10;
+                let res = e.search(&r).unwrap();
+                assert_eq!(res.hits.len(), if offset < 30 { 10 } else { 0 }, "{sort:?} offset {offset}");
+                seen.extend(res.hits.iter().map(|h| h.seg_id));
+            }
+            seen.sort_unstable();
+            assert_eq!(seen, (1..=30).collect::<Vec<u64>>(), "{sort:?}");
+        }
+    }
+    let mut r = req("الصلاة", d());
+    r.limit = 50;
+    let res = dup.search(&r).unwrap();
+    assert_eq!((res.total_segments, res.facets.unwrap().distinct_pages), (30, 30));
+}

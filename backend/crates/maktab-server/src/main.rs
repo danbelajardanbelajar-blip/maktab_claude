@@ -256,6 +256,13 @@ async fn build_shamela_state(cfg: Config, db: sqlx::PgPool, path: &std::path::Pa
     }
     let prog = shamela::index::read_progress(&engine);
     tracing::info!(docs = engine.num_docs(), last_rowid = prog.last_rowid, done = prog.done, extended, dir = %dir.display(), "indeks Syamilah dibuka");
+    if let Some(pages) = src.total_pages().filter(|n| engine.num_docs() > *n) {
+        tracing::warn!(
+            docs = engine.num_docs(),
+            pages,
+            "indeks memuat salinan halaman; jalankan shamela-rebuild agar jumlah hasil benar"
+        );
+    }
     let rate_enabled = cfg.rate_limit_enabled;
     let cfg_url = cfg.public_base_url.clone();
     Ok(AppState {
@@ -356,9 +363,13 @@ async fn serve(state: AppState) -> anyhow::Result<()> {
     for t in tasks {
         let _ = tokio::time::timeout(Duration::from_secs(20), t).await;
     }
-    // Commit perubahan indeks terakhir sebelum keluar.
-    let engine = state.engine();
-    let _ = tokio::task::spawn_blocking(move || engine.commit()).await;
+    // Commit perubahan indeks terakhir sebelum keluar. Pengindeks Syamilah
+    // melakukan commit sendiri bersama titik lanjutnya; commit di sini bisa
+    // menyimpan halaman yang belum tercatat dan menggandakannya nanti.
+    if state.shamela.is_none() {
+        let engine = state.engine();
+        let _ = tokio::task::spawn_blocking(move || engine.commit()).await;
+    }
     tracing::info!("server berhenti dengan bersih");
     Ok(())
 }

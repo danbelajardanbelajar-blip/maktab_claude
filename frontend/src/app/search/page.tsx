@@ -280,7 +280,10 @@ function ViewSwitch({ sp, view }: { sp: SP; view: string }) {
   );
 }
 
-function Results({ hits, q, sp, view }: { hits: SearchHit[]; q: string; sp: SP; view: string }) {
+function Results({ hits: rows, q, sp, view }: { hits: SearchHit[]; q: string; sp: SP; view: string }) {
+  // seg_id dipakai sebagai key: bila kembar, React meninggalkan kartu pencarian
+  // sebelumnya di layar.
+  const hits = [...new Map(rows.map((h) => [h.seg_id, h])).values()];
   if (view === "book" || view === "author") {
     const groups = new Map<string, { title: string; hits: SearchHit[] }>();
     for (const h of hits) {

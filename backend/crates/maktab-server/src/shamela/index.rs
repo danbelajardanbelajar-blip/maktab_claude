@@ -34,13 +34,27 @@ pub struct Progress {
     pub max_rowid: i64,
 }
 
+/// Titik lanjut pengindeksan. Halaman diindeks berurutan menurut `rowid`, jadi
+/// titik lanjut tidak pernah boleh di bawah `rowid` terbesar yang sudah ada di
+/// indeks; bila payload hilang atau tertinggal, isi indeks yang dipercaya agar
+/// halaman yang sama tidak ditambahkan dua kali.
 pub fn read_progress(engine: &SearchEngine) -> Progress {
-    engine
+    let mut p: Progress = engine
         .commit_payload()
         .ok()
         .flatten()
         .and_then(|p| serde_json::from_str(&p).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    match engine.max_page_id() {
+        Ok(Some(max)) if max as i64 > p.last_rowid => {
+            tracing::warn!(payload = p.last_rowid, index = max, "titik lanjut indeks hilang/tertinggal; dipulihkan dari isi indeks");
+            p.last_rowid = max as i64;
+            p.pages = engine.num_docs();
+        }
+        Ok(_) => {}
+        Err(e) => tracing::error!(error = %e, "gagal membaca rowid terbesar di indeks"),
+    }
+    p
 }
 
 /// Judul bab per halaman untuk satu kitab: seq → judul-judul.
@@ -277,6 +291,10 @@ async fn index_into(state: &AppState, ctl: &JobCtl, engine: Arc<SearchEngine>, r
             st.bump_generation();
         }
     };
+    // Sisa percobaan sebelumnya yang gagal di tengah jalan masih tertahan di
+    // writer; tanpa dibuang, halaman itu ter-commit dua kali saat diulang.
+    let e = engine.clone();
+    tokio::task::spawn_blocking(move || e.discard_uncommitted()).await??;
     if reset {
         let e = engine.clone();
         tokio::task::spawn_blocking(move || {
@@ -419,6 +437,50 @@ async fn index_into(state: &AppState, ctl: &JobCtl, engine: Arc<SearchEngine>, r
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn page(rowid: u64) -> SegmentDoc {
+        SegmentDoc { seg_id: rowid * 4, page_id: rowid, body: "الصلاة".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn progress_survives_plain_commit() {
+        let e = SearchEngine::in_memory_lean().unwrap();
+        e.add(&[page(1), page(2)]).unwrap();
+        e.commit_with_payload(r#"{"last_rowid":2,"pages":2,"done":true,"max_rowid":2}"#).unwrap();
+        // Commit biasa (mis. saat server berhenti) tidak boleh menghapus kemajuan.
+        e.commit().unwrap();
+        let p = read_progress(&e);
+        assert!(p.done);
+        assert_eq!(p.last_rowid, 2);
+    }
+
+    #[test]
+    fn progress_never_behind_index_content() {
+        let e = SearchEngine::in_memory_lean().unwrap();
+        assert_eq!(read_progress(&e).last_rowid, 0);
+        e.add(&[page(1), page(7)]).unwrap();
+        e.commit().unwrap(); // tanpa payload
+        let p = read_progress(&e);
+        assert_eq!((p.last_rowid, p.pages, p.done), (7, 2, false));
+        // Payload tertinggal (pengindeksan ulang terlanjur dimulai dari awal).
+        e.commit_with_payload(r#"{"last_rowid":3,"pages":3,"done":false,"max_rowid":7}"#).unwrap();
+        assert_eq!(read_progress(&e).last_rowid, 7);
+        // Reset sungguhan tetap mulai dari nol.
+        e.delete_all().unwrap();
+        e.commit_with_payload("{}").unwrap();
+        assert_eq!(read_progress(&e).last_rowid, 0);
+    }
+
+    #[test]
+    fn failed_attempt_is_discarded() {
+        let e = SearchEngine::in_memory_lean().unwrap();
+        e.discard_uncommitted().unwrap();
+        e.add(&[page(1)]).unwrap();
+        e.discard_uncommitted().unwrap();
+        e.add(&[page(1)]).unwrap();
+        e.commit().unwrap();
+        assert_eq!(e.num_docs(), 1);
+    }
 
     #[test]
     fn formats_eta_and_numbers() {

@@ -35,6 +35,16 @@ node bench/loadtest.mjs --base http://127.0.0.1:8090 --scenario mixed --concurre
 
 Windows: `.exe` yang sedang berjalan terkunci — hentikan server sebelum `cargo build`.
 
+## Alur setiap selesai menyunting
+
+1. Verifikasi dulu: `cargo test`, `npm run lint`, dan `npm run build` untuk bagian yang
+   berubah. Jangan push bila ada yang gagal.
+2. `git add` berkas terkait, lalu
+   `python scripts/catat_perubahan.py "Judul" --alasan "..." --uji "..."`. Skrip mencatat
+   waktu, berkas, baris, dan bagian ke `docs/LOG_PERUBAHAN.md`. Perbarui juga `CHANGELOG.md`.
+3. `git pull --ff-only`, commit, lalu push.
+4. Pull dan pasang di server, lalu periksa situs online.
+
 ## Next.js 16 (penting)
 
 Baca `frontend/node_modules/next/dist/docs/` sebelum mengubah pola data. Dengan

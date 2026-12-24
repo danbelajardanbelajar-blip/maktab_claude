@@ -3,6 +3,15 @@
 ## Belum dirilis
 
 ### Diperbaiki
+- Indeks Syamilah tidak lagi tergandakan saat server dimulai ulang. Commit saat server
+  berhenti menghapus titik lanjut pengindeksan, sehingga start berikutnya mengindeks
+  seluruh koleksi lagi di atas isi lama. Titik lanjut kini dipertahankan, tidak pernah di
+  bawah `rowid` terbesar di indeks, dan sisa percobaan yang gagal dibuang.
+- Hasil pencarian tidak menampilkan halaman yang sama berulang walaupun indeks memuat
+  salinan, juga antar halaman hasil.
+- Skrip deploy/update menyertakan `deploy/docker-compose.local-nginx.yml` bila ada, sehingga
+  port untuk nginx di server tidak hilang saat update.
+- Kartu pencarian sebelumnya tidak lagi tertinggal di layar (key React kembar).
 - Mode bentuk dasar dan akar kata tidak lagi diam-diam mencari di isi halaman saat hanya
   "Catatan kaki" atau "Judul bab" dipilih. API menolak dengan pesan jelas, dan pilihan itu
   dinonaktifkan di Pencarian lanjutan. Hal yang sama berlaku untuk mode harakat persis

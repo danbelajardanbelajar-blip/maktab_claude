@@ -8,9 +8,11 @@ use crate::options::{Filters, SearchOptions, SortBy, SortOrder};
 use crate::query::{Node, Wildcard, positive_terms};
 use crate::schema::{Fields, Layer, SCHEMA_VERSION, build_schema};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use tantivy::collector::{Count, TopDocs};
 use tantivy::directory::MmapDirectory;
@@ -20,6 +22,8 @@ use tantivy::{DocAddress, Index, IndexReader, IndexWriter, Order, ReloadPolicy, 
 
 pub const MAX_OFFSET: usize = 1000;
 pub const MAX_LIMIT: usize = 100;
+/// Batas pengambilan berlebih saat indeks memuat salinan segmen.
+const MAX_DUP_FACTOR: usize = 16;
 /// Lihat [`SearchEngine::proximity_affordable`].
 pub const PROXIMITY_MAX_DF: u64 = 200_000;
 
@@ -136,6 +140,8 @@ pub struct SearchEngine {
     pub path: PathBuf,
     /// Kamus kata terbalik (opsional; lihat [`crate::revterms`]).
     rev: std::sync::RwLock<Option<std::sync::Arc<crate::revterms::RevTerms>>>,
+    /// Faktor pengambilan yang dibutuhkan karena salinan segmen (1 = indeks sehat).
+    dup_factor: AtomicUsize,
 }
 
 /// Kunci isi indeks saat ini (hash id segmen) untuk memvalidasi kamus terbalik.
@@ -199,7 +205,7 @@ impl SearchEngine {
         let reader = index.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
         std::fs::write(path.join("MAKTAB_SCHEMA_VERSION"), SCHEMA_VERSION.to_string())?;
         std::fs::write(&marker, profile)?;
-        Ok(Self { index, reader, fields, writer: Mutex::new(None), writer_heap, writer_threads, path: path.to_owned(), rev: Default::default() })
+        Ok(Self { index, reader, fields, writer: Mutex::new(None), writer_heap, writer_threads, path: path.to_owned(), rev: Default::default(), dup_factor: AtomicUsize::new(1) })
     }
 
     /// Indeks di memori (untuk pengujian).
@@ -208,7 +214,7 @@ impl SearchEngine {
         let index = Index::create_in_ram(schema);
         register_tokenizers(&index);
         let reader = index.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
-        Ok(Self { index, reader, fields, writer: Mutex::new(None), writer_heap: 50_000_000, writer_threads: 0, path: PathBuf::new(), rev: Default::default() })
+        Ok(Self { index, reader, fields, writer: Mutex::new(None), writer_heap: 50_000_000, writer_threads: 0, path: PathBuf::new(), rev: Default::default(), dup_factor: AtomicUsize::new(1) })
     }
 
     /// Indeks ramping di memori (untuk pengujian).
@@ -396,10 +402,17 @@ impl SearchEngine {
         })
     }
 
-    /// Commit lalu muat ulang reader sehingga perubahan terlihat.
+    /// Commit lalu muat ulang reader sehingga perubahan terlihat. Payload commit
+    /// sebelumnya dipertahankan: Tantivy menghapusnya bila tidak diisi ulang, dan
+    /// tanpa titik lanjut itu seluruh koleksi akan diindeks lagi dari awal.
     pub fn commit(&self) -> Result<()> {
         self.with_writer(|w| {
-            w.commit()?;
+            let payload = self.index.load_metas()?.payload;
+            let mut pc = w.prepare_commit()?;
+            if let Some(p) = &payload {
+                pc.set_payload(p);
+            }
+            pc.commit()?;
             Ok(())
         })?;
         self.reader.reload()?;
@@ -480,6 +493,43 @@ impl SearchEngine {
         })
     }
 
+    /// Buang dokumen yang sudah ditambahkan tetapi belum di-commit (sisa
+    /// percobaan yang gagal). Tidak membuka writer bila belum ada.
+    pub fn discard_uncommitted(&self) -> Result<()> {
+        if let Some(w) = self.writer.lock().expect("writer lock poisoned").as_mut() {
+            w.rollback()?;
+        }
+        Ok(())
+    }
+
+    /// `page_id` terbesar yang sudah ter-commit di indeks.
+    pub fn max_page_id(&self) -> Result<Option<u64>> {
+        let mut max = None;
+        for seg in self.reader.searcher().segment_readers() {
+            if seg.num_docs() > 0 {
+                max = max.max(Some(seg.fast_fields().u64("page_id")?.max_value()));
+            }
+        }
+        Ok(max)
+    }
+
+    /// Buang salinan segmen (seg_id sama), pertahankan urutan.
+    fn unique_segments(&self, searcher: &tantivy::Searcher, docs: Vec<(f32, DocAddress)>) -> Result<Vec<(f32, DocAddress)>> {
+        let mut cols = HashMap::new();
+        let mut seen = HashSet::with_capacity(docs.len());
+        let mut out = Vec::with_capacity(docs.len());
+        for (score, addr) in docs {
+            let col = match cols.entry(addr.segment_ord) {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => e.insert(searcher.segment_reader(addr.segment_ord).fast_fields().u64("seg_id")?),
+            };
+            if col.first(addr.doc_id).is_none_or(|id| seen.insert(id)) {
+                out.push((score, addr));
+            }
+        }
+        Ok(out)
+    }
+
     pub fn num_docs(&self) -> u64 {
         self.reader.searcher().num_docs()
     }
@@ -555,32 +605,55 @@ impl SearchEngine {
         let limit = req.limit.clamp(1, MAX_LIMIT);
         let query = self.build_query(req)?;
         let searcher = self.reader.searcher();
-        let top = TopDocs::with_limit(limit).and_offset(offset);
-        let facet_c = FacetCollector::new(req.facets);
         let desc = req.order == SortOrder::Desc;
         let ord = if desc { Order::Desc } else { Order::Asc };
-
-        let (docs, total, facets): (Vec<(f32, DocAddress)>, usize, Option<Facets>) = match req.sort {
-            SortBy::Relevance => {
-                let (d, c, f) = searcher.search(&query, &(top.order_by_score(), Count, facet_c))?;
-                (d, c, f)
-            }
-            SortBy::Title | SortBy::Author => {
-                let field = if req.sort == SortBy::Title { "title_sort" } else { "author_sort" };
-                let (d, c, f) = searcher.search(&query, &(top.order_by_string_fast_field(field, ord), Count, facet_c))?;
-                (d.into_iter().map(|(_, a)| (0.0, a)).collect(), c, f)
-            }
-            other => {
-                let (field, ord) = match other {
-                    SortBy::DeathYear => ("death_h", ord),
-                    SortBy::PubYear => ("pub_year", ord),
-                    SortBy::Position => ("page_seq", ord),
-                    _ => ("added_at", if desc { Order::Asc } else { Order::Desc }),
-                };
-                let (d, c, f) = searcher.search(&query, &(top.order_by_u64_field(field, ord), Count, facet_c))?;
-                (d.into_iter().map(|(_, a)| (0.0, a)).collect(), c, f)
-            }
+        let run = |fetch: usize, facets: bool| -> Result<(Vec<(f32, DocAddress)>, usize, Option<Facets>)> {
+            let top = TopDocs::with_limit(fetch);
+            let facet_c = FacetCollector::new(facets);
+            Ok(match req.sort {
+                SortBy::Relevance => searcher.search(&query, &(top.order_by_score(), Count, facet_c))?,
+                SortBy::Title | SortBy::Author => {
+                    let field = if req.sort == SortBy::Title { "title_sort" } else { "author_sort" };
+                    let (d, c, f) = searcher.search(&query, &(top.order_by_string_fast_field(field, ord), Count, facet_c))?;
+                    (d.into_iter().map(|(_, a)| (0.0, a)).collect(), c, f)
+                }
+                other => {
+                    let (field, ord) = match other {
+                        SortBy::DeathYear => ("death_h", ord),
+                        SortBy::PubYear => ("pub_year", ord),
+                        SortBy::Position => ("page_seq", ord),
+                        _ => ("added_at", if desc { Order::Asc } else { Order::Desc }),
+                    };
+                    let (d, c, f) = searcher.search(&query, &(top.order_by_u64_field(field, ord), Count, facet_c))?;
+                    (d.into_iter().map(|(_, a)| (0.0, a)).collect(), c, f)
+                }
+            })
         };
+
+        // Satu segmen hanya boleh tampil sekali walaupun indeks memuat salinannya.
+        // Halaman hasil dihitung dari daftar unik sejak awal, sehingga segmen tidak
+        // terulang di halaman berikutnya. Indeks sehat selesai dalam satu putaran;
+        // indeks berisi salinan mengambil lebih banyak dan faktornya diingat.
+        let need = offset + limit;
+        let mut factor = self.dup_factor.load(Ordering::Relaxed).max(1);
+        let (raw, mut total, mut facets) = run(need * factor, req.facets)?;
+        let mut fetched = raw.len();
+        let mut docs = self.unique_segments(&searcher, raw)?;
+        while docs.len() < need && fetched == need * factor && factor < MAX_DUP_FACTOR {
+            factor *= 2;
+            self.dup_factor.fetch_max(factor, Ordering::Relaxed);
+            let (raw, _, _) = run(need * factor, false)?;
+            fetched = raw.len();
+            docs = self.unique_segments(&searcher, raw)?;
+        }
+        if fetched == total && docs.len() < total {
+            // Semua kecocokan sudah terbaca: jumlah unik diketahui persis.
+            total = docs.len();
+            if let Some(f) = &mut facets {
+                f.distinct_pages = f.distinct_pages.min(total);
+            }
+        }
+        let docs: Vec<_> = docs.into_iter().skip(offset).take(limit).collect();
         let engine_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
         let t1 = Instant::now();

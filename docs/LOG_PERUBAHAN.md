@@ -6,6 +6,50 @@ adalah waktu simpan terakhir di komputer penyunting.
 
 <!-- entri terbaru di bawah baris ini -->
 
+## 2026-12-25 00:17:41 +0700 — Hasil pencarian dobel dan indeks tergandakan saat restart
+
+**Alasan:** Commit saat server berhenti menghapus titik lanjut; log produksi: 0 → 17.414.590 → 34.829.180 → 52.271.769 dokumen
+
+**Verifikasi:** cargo test (98 lolos), npm run lint, npm run build, smoke_shamela.py (semua lolos), uji browser dengan data produksi (7 kartu unik)
+
+- **`CHANGELOG.md`** (diubah, disimpan 2026-12-25 00:17:41)
+  - baris 6–14 (+9/−0)
+- **`CLAUDE.md`** (diubah, disimpan 2026-12-25 00:16:08)
+  - baris 38–47 (+10/−0) · `Windows: '.exe' yang sedang berjalan terkunci — hentikan server sebelum 'cargo`
+- **`KNOWN_ISSUES.md`** (diubah, disimpan 2026-12-25 00:12:16)
+  - baris 31–36 (+6/−0) · `Dilaporkan secara transparan sesuai prinsip proyek.`
+- **`backend/crates/maktab-search/src/engine.rs`** (diubah, disimpan 2026-12-25 00:07:02)
+  - baris 11–12 (+2/−1) · `use serde::Serialize;`
+  - baris 15 (+1/−0) · `use std::sync::Mutex;`
+  - baris 25–26 (+2/−0) · `pub const MAX_LIMIT: usize = 100;`
+  - baris 143–144 (+2/−0) · `pub struct SearchEngine {`
+  - baris 208 (+1/−1) · `impl SearchEngine {`
+  - baris 217 (+1/−1) · `impl SearchEngine {`
+  - baris 405–407 (+3/−1) · `impl SearchEngine {`
+  - baris 410–415 (+6/−1) · `impl SearchEngine {`
+  - baris 496–532 (+37/−0) · `impl SearchEngine {`
+  - setelah baris 607 (+0/−2) · `impl SearchEngine {`
+  - baris 610–631 (+22/−0) · `impl SearchEngine {`
+  - baris 633–653 (+21/−19) · `impl SearchEngine {`
+  - baris 655–656 (+2/−1) · `impl SearchEngine {`
+- **`backend/crates/maktab-search/tests/search_modes.rs`** (diubah, disimpan 2026-12-25 00:07:02)
+  - baris 420–454 (+35/−0) · `fn unsupported_scope_is_rejected() {`
+- **`backend/crates/maktab-server/src/main.rs`** (diubah, disimpan 2026-12-25 00:08:16)
+  - baris 259–265 (+7/−0) · `async fn build_shamela_state(cfg: Config, db: sqlx::PgPool, path: &std::path::Pa`
+  - baris 366–372 (+7/−3) · `async fn serve(state: AppState) -> anyhow::Result<()> {`
+- **`backend/crates/maktab-server/src/shamela/index.rs`** (diubah, disimpan 2026-12-25 00:07:02)
+  - baris 37–40 (+4/−0) · `pub struct Progress {`
+  - baris 42 (+1/−1) · `pub fn read_progress(engine: &SearchEngine) -> Progress {`
+  - baris 47–57 (+11/−1) · `pub fn read_progress(engine: &SearchEngine) -> Progress {`
+  - baris 294–297 (+4/−0) · `async fn index_into(state: &AppState, ctl: &JobCtl, engine: Arc<SearchEngine>, r`
+  - baris 441–484 (+44/−0) · `mod tests {`
+- **`frontend/src/app/search/page.tsx`** (diubah, disimpan 2026-12-25 00:07:02)
+  - baris 283–286 (+4/−1) · `function ViewSwitch({ sp, view }: { sp: SP; view: string }) {`
+- **`scripts/catat_perubahan.py`** (baru, disimpan 2026-12-25 00:16:08)
+- **`scripts/lib-compose.sh`** (diubah, disimpan 2026-12-25 00:17:41)
+  - baris 5–6 (+2/−0)
+  - baris 18–20 (+3/−0) · `compose_cmd() {`
+
 ## 2026-12-25 00:17:26 +0700 — Mode pencarian menolak cakupan yang tidak didukung; alat ukur mode
 
 **Alasan:** Pekerjaan 23 Desember yang belum di-commit
