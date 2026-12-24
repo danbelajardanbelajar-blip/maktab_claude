@@ -6,6 +6,21 @@ adalah waktu simpan terakhir di komputer penyunting.
 
 <!-- entri terbaru di bawah baris ini -->
 
+## 2026-12-25 02:56:38 +0700 — Indeks produksi dibangun ulang tanpa salinan
+
+**Alasan:** Jumlah hasil dan faset membengkak karena indeks lama memuat 3-4 salinan per halaman
+
+**Verifikasi:** Situs langsung: 17.414.590 dokumen, 60/60 kartu unik, total hadis 8.829 menjadi 2.942, tetap sama setelah restart. Hanya dokumen yang berubah, tes kode tidak dijalankan ulang
+
+- **`BENCHMARK_RESULTS.md`** (diubah, disimpan 2026-12-25 02:56:37)
+  - baris 376–390 (+15/−0) · `## Indeks diperluas aktif, 23 Desember 2026`
+- **`CHANGELOG.md`** (diubah, disimpan 2026-12-25 02:56:37)
+  - baris 10–11 (+2/−0) · `### Diperbaiki`
+- **`KNOWN_ISSUES.md`** (diubah, disimpan 2026-12-25 02:56:37)
+  - baris 31–33 (+3/−6) · `## Koleksi Syamilah ('SHAMELA_DB')`
+- **`PROJECT_STATUS.md`** (diubah, disimpan 2026-12-25 02:56:37)
+  - baris 3–5 (+3/−2) · `# Status Proyek MAKTAB`
+
 ## 2026-12-25 00:27:28 +0700 — Nama fungsi di log perubahan; status pemasangan di server
 
 **Alasan:** Bagian yang berubah harus menyebut fungsi, bukan hanya blok impl

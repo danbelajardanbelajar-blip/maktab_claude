@@ -28,12 +28,9 @@ Dilaporkan secara transparan sesuai prinsip proyek.
 
 ## Koleksi Syamilah (`SHAMELA_DB`)
 
-- **Indeks di server produksi memuat 3–4 salinan per halaman** (52.271.769 dokumen, diperiksa
-  25 Des 2026). Versi perbaikan sudah dipasang 25 Des: kartu ganda disaring dan indeks tidak
-  bertambah lagi setelah restart (diuji di server), tetapi jumlah hasil, angka faset, dan ukuran indeks tetap membengkak sampai
-  indeks dibangun ulang (pekerjaan `shamela_rebuild`). Log start menampilkan peringatan selama
-  salinan masih ada.
-
+- (Selesai 25 Des 2026) Indeks di server produksi memuat 3–4 salinan per halaman. Indeks
+  dibangun ulang dan kini berisi 17.414.590 dokumen, satu per halaman; jumlahnya tetap
+  setelah restart. Angka uji ada di `BENCHMARK_RESULTS.md`.
 - Mode **stem dan akar kata hanya mencari di isi halaman**, karena indeks tidak punya field
   stem dan akar untuk catatan kaki. Sejak 23 Des, cakupan tanpa isi halaman ditolak API
   dengan pesan jelas dan pilihannya dinonaktifkan di Pencarian lanjutan (sebelumnya

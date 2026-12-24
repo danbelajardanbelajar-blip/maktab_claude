@@ -373,3 +373,18 @@ acak, dicari di kitab asalnya): tidak ada halaman asal yang terbukti hilang. Dit
 
 INP pencarian tetap di atas target 200 ms walau tidak ada job indeks, jadi beban latar
 bukan penyebabnya.
+
+## Indeks produksi dibangun ulang, 25 Desember 2026
+
+Server `shamela.my.id`, indeks ramping, job `shamela_rebuild`: 17.414.590 halaman dalam
+8.063 detik (2.160 halaman/detik), ukuran 11,28 GB. Situs tetap melayani selama proses.
+
+| Query (API publik) | Total sebelum | Total sesudah |
+|---|---|---|
+| من حسن إسلام المرء تركه ما لا يعنيه | 8.829 | 2.942 |
+| kamu | 13.821 | 4.367 |
+| الله | 35.083.433 | 11.690.714 |
+
+Waktu mesin untuk الله: 1.743 ms sebelum, 566 dan 462 ms sesudah (masing-masing satu kali
+ukur, jadi hanya gambaran kasar). Tiga halaman pertama query hadis memuat 60 kartu, semuanya
+unik. Setelah backend dimulai ulang, jumlah dokumen dan semua total tidak berubah.

@@ -1,7 +1,8 @@
 # Status Proyek MAKTAB
 
-Terakhir diperbarui: 23 Desember 2026. Belum di-deploy ke produksi. Rincian perubahan per
-versi ada di `CHANGELOG.md`.
+Terakhir diperbarui: 25 Desember 2026. Berjalan di produksi: https://shamela.my.id (indeks
+ramping, 17.414.590 halaman, dibangun ulang 25 Desember 2026). Angka koleksi dan indeks di
+bawah menggambarkan lingkungan lokal. Rincian perubahan per versi ada di `CHANGELOG.md`.
 
 ## Ringkasan
 

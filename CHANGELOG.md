@@ -7,6 +7,8 @@
   berhenti menghapus titik lanjut pengindeksan, sehingga start berikutnya mengindeks
   seluruh koleksi lagi di atas isi lama. Titik lanjut kini dipertahankan, tidak pernah di
   bawah `rowid` terbesar di indeks, dan sisa percobaan yang gagal dibuang.
+  Indeks produksi sudah dibangun ulang (52.271.769 → 17.414.590 dokumen), sehingga jumlah
+  hasil kembali benar.
 - Hasil pencarian tidak menampilkan halaman yang sama berulang walaupun indeks memuat
   salinan, juga antar halaman hasil.
 - Skrip deploy/update menyertakan `deploy/docker-compose.local-nginx.yml` bila ada, sehingga
